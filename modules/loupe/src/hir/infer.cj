@@ -1898,14 +1898,6 @@ class Inference {
      * with concrete parameter types. Neither a direct call nor a pipeline supplies those types.
      */
     private func synthesizedLambda(params: Array<BodyParam>, block: ExprId): Ty {
-        let choices = lambdaMemberChoices(db, def, params, block)
-        if (choices.iterator().any { one => !one.isEmpty() }) {
-            return memberLambda(params, block, choices)
-        }
-        return bodyLambda(params, block)
-    }
-
-    private func bodyLambda(params: Array<BodyParam>, block: ExprId): Ty {
         let base = nextVar
         nextVar += params.size
         let constraints = LambdaConstraints(base, params.size)
@@ -1922,6 +1914,23 @@ class Inference {
             param(params[i], open[i])
         }
         let bodyTy = function(None, block)
+        // The trial preserves a lambda variable through aliases and inferred call results.
+        // Match only this lambda's variables while its expression types are still available.
+        let choices = lambdaMemberChoices(
+            db,
+            def,
+            params,
+            block,
+            receiverParam: {
+                receiver =>
+                let ty = inferredTyOf(receiver) ?? return None
+                match (ty.kind(db)) {
+                    case InferTy(v) where v >= base && v < base + params.size &&
+                            params[v - base].ty.isNone() => Some(v - base)
+                    case _ => None
+                }
+            }
+        )
         let failure = unknownOf(db, [bodyTy]).filter { one => isAnalysisUnknown(db, one) } ?? error
         let solved = constraints.solve(db, from, option)
         lambdas.remove(at: lambdas.size - 1)
@@ -1929,6 +1938,9 @@ class Inference {
         rollBack(mark)
         mismatches = before
         nextVar = base
+        if (choices.iterator().any { one => !one.isEmpty() }) {
+            return memberLambda(params, block, choices)
+        }
         let closed =
             Array(params.size) {
                 i =>

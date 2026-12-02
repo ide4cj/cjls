@@ -335,6 +335,26 @@ class InferTest {
     }
 
     @TestCase
+    func anIndirectMethodReceiverRetainsItsArgumentsMemberConstraints(): Unit {
+        checkInference(
+            #"
+            package m
+            class Receiver { public func uniqueMethod(): Int64 { 1 } }
+            class Provider { public let uniqueField: Int64 = 1 }
+            func first<T>(value: T, ignored: Int64): T { value }
+            //            ^^^^^ T
+            //                      ^^^^^^^ Int64
+            func test(): Unit {
+                let pick = {x, y => first(x, y.uniqueField).uniqueMethod()}
+            //      ^^^^ (Receiver, Provider) -> Int64
+            //              ^ Receiver
+            //                 ^ Provider
+            }
+            "#
+        )
+    }
+
+    @TestCase
     func standaloneLambdaCandidateBudgetIsUnavailableAnalysis(): Unit {
         // arrange
         let declarations = String.join(

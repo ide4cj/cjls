@@ -27,10 +27,18 @@ func lambdaMemberChoices(
     db: AnalysisDatabase,
     def: DefId,
     params: Array<BodyParam>,
-    block: ExprId
+    block: ExprId,
+    receiverParam!: (ExprId) -> ?Int64 = { _ => None }
 ): Array<Array<ExtendedType>> {
     let file = sourceFileOf(db, def) ?? return Array(params.size) { _ => Array<ExtendedType>() }
-    let scanner = LambdaMemberScanner(db, def, params, body(db, def), exprScopes(db, def))
+    let scanner = LambdaMemberScanner(
+        db,
+        def,
+        params,
+        body(db, def),
+        exprScopes(db, def),
+        receiverParam
+    )
     scanner.walk(block)
     Array(params.size) {
         i =>
@@ -232,8 +240,8 @@ private func lambdaOwnerSubtype(
 }
 
 /**
- * Records only direct parameter receivers, resolving local identities so shadowed names and
- * unrelated nested parameters cannot constrain the lambda being synthesized.
+ * Uses the receiver type from body synthesis, with lexical resolution for direct parameter uses
+ * whose receiver was not recorded by the trial.
  */
 private class LambdaMemberScanner {
     let shapes: Array<ArrayList<LambdaMemberShape>>
@@ -244,7 +252,8 @@ private class LambdaMemberScanner {
         private let def: DefId,
         private let params: Array<BodyParam>,
         private let hir: Body,
-        private let scopes: ExprScopes
+        private let scopes: ExprScopes,
+        private let receiverParam: (ExprId) -> ?Int64
     ) {
         shapes = Array(params.size) { _ => ArrayList<LambdaMemberShape>() }
         resultShapes = Array(params.size) { _ => HashSet<LambdaMemberShape>() }
@@ -274,6 +283,7 @@ private class LambdaMemberScanner {
                                 constrained: constrained
                             )
                     ) {
+                        pending.add((receiver, constrained))
                         pending.add(all: args.map { arg => (arg.expr, constrained) })
                     } else {
                         pending.add((callee, constrained))
@@ -300,34 +310,39 @@ private class LambdaMemberScanner {
     }
 
     private func record(receiver: ExprId, shape: LambdaMemberShape, constrained!: Bool): Bool {
+        let i = receiverParam(receiver) ?? directParameter(receiver) ?? return false
+        if (!shapes[i].contains(shape)) {
+            shapes[i].add(shape)
+        }
+        if (constrained) {
+            resultShapes[i].add(shape)
+        }
+        true
+    }
+
+    private func directParameter(receiver: ExprId): ?Int64 {
         let name =
             match (hir[receiver]) {
                 case PathExpr(name, _) => name
-                case _ => return false
+                case _ => return None
             }
         let targets =
             match (resolveBodyName(db, def, scopes.scopeOf(receiver), name)) {
                 case Values(targets) => targets
-                case _ => return false
+                case _ => return None
             }
         if (targets.size != 1) {
-            return false
+            return None
         }
         let local =
             match (targets[0]) {
                 case LocalOf(local) => local
-                case _ => return false
+                case _ => return None
             }
         for (i in 0..params.size where params[i].local == Some(local) && params[i].ty.isNone()) {
-            if (!shapes[i].contains(shape)) {
-                shapes[i].add(shape)
-            }
-            if (constrained) {
-                resultShapes[i].add(shape)
-            }
-            return true
+            return i
         }
-        false
+        None
     }
 
     private func children(expr: ExprId): Array<ExprId> {
