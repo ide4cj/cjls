@@ -53,7 +53,7 @@ func formatCommand(
     formatPaths(paths.map { path => absolute(path) }, check, output.stdout, output.stderr)
 }
 
-@JianCommand[CJLS_APP, name: "fetch-src", help: "Download std sources for the detected SDK into its src directory."]
+@JianCommand[CJLS_APP, name: "fetch-src", help: "Download std and stdx sources for the detected SDK into its src directory."]
 func downloadSources(
     output!: JianOutput = JianCurrentOutput(),
     dir!: ?Path = JianOption(
@@ -110,7 +110,7 @@ func printConfigSchema(out: OutputStream): Int64 {
 }
 
 /**
- * Fetches the sources of `std` of the SDK found as the server finds it (D40) into `dir`, `src` in the
+ * Fetches the sources of `std` and `stdx` of the SDK found as the server finds it (D40) into `dir`, `src` in the
  * SDK without one, where the server looks for them (D65, D69).
  *
  * @return the exit code

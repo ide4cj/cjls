@@ -879,7 +879,12 @@ class CjpmLowering {
                     binary.paths,
                     packages: binary.packages,
                     discoverPackages: binary.discoverPackages,
-                    sources: binary.sources
+                    sources: loading.stdxSources(
+                        binary.name,
+                        binary.paths,
+                        binary.packages,
+                        binary.discoverPackages
+                    )
                 )
             )
         }

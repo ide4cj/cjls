@@ -1,15 +1,18 @@
 """Go to definition as an editor asks for it: the request over stdio, with a real client's capabilities, in a
 workspace the server loaded. What each name resolves to is `loupe`'s tests; links and their ranges the handler's (C7)."""
 
+import json
 import os
 import pathlib
+import runpy
+import subprocess
 
 import pytest
 from lsprotocol import types
 from pygls.uris import to_fs_path
 from pytest_lsp import LanguageClient
 
-from conftest import CLIENTS, REPO, capabilities, loaded
+from conftest import CJLS, CLIENTS, REPO, capabilities, loaded
 
 # an SDK for std's `.cjo`, passed as an editor passes it: the server's environment has none (CI's
 # CJLS_E2E_SDK, else the one of the shell); std's sources, as tests/corpora/fetch.py fetches them
@@ -166,4 +169,69 @@ async def test_a_name_of_std_goes_to_its_source(server: LanguageClient, tmp_path
     assert targets(again) == [(path, line, character)]
     assert not symbols
 
+    await server.shutdown_session()
+
+
+@pytest.mark.timeout(240)
+@pytest.mark.skipif(not os.environ.get("CJLS_E2E_FETCH_SRC"), reason="requires network source archives")
+@pytest.mark.parametrize("mirror", [True, False] if os.environ.get("CJLS_E2E_FETCH_SRC") == "with-fallback" else [True])
+async def test_fetched_std_and_stdx_go_to_source(server: LanguageClient, tmp_path, mirror):
+    sdk = pathlib.Path(SDK).resolve(strict=True)
+    configured = os.environ.get("CANGJIE_STDX_PATH")
+    if configured:
+        stdx = pathlib.Path(configured)
+    else:
+        [stdx] = sdk.glob("third_party/stdx/*/static/stdx")
+    sources = tmp_path / "source archives"
+    # The child compiler needs this SDK's DLL search paths on Windows and its runtime on POSIX.
+    setup = runpy.run_path(str(REPO / ".github/actions/setup-cangjie/setup.py"))
+    changes, entries = setup["environment"](str(sdk))
+    cli_env = dict(os.environ, **changes)
+    cli_env["PATH"] = os.pathsep.join([*entries, os.environ["PATH"]])
+    if not mirror:
+        # Force the archive mirror offline. Nightly commit lookup has its own independent mirror.
+        (tmp_path / ".curlrc").write_text(
+            'noproxy = "github.com,api.github.com"\n'
+            'connect-to = "github.com:443:127.0.0.1:1"\n'
+        )
+        cli_env["CURL_HOME"] = str(tmp_path)
+    subprocess.run([CJLS, "fetch-src", "--dir", str(sources)], env=cli_env, check=True, timeout=180)
+    assert (sources / "std/core/string.cj").is_file()
+    root = tmp_path / "workspace"
+    root.mkdir()
+    file = root / "example.cj"
+    file.write_text("package app\nimport stdx.encoding.json.JsonValue\nfunc inspect(value: JsonValue, name: String): Unit {}\n")
+    model = {"modules": [{"name": "app", "root": ".", "deps": ["stdx"]}],
+             "binaries": [{"name": "stdx", "paths": ["${CANGJIE_STDX_PATH}"]}]}
+    (root / "cj-project.json").write_text(json.dumps(model))
+    caps = capabilities("neovim")
+    caps.workspace.configuration = False
+
+    @server.feature(types.CLIENT_REGISTER_CAPABILITY)
+    def register(_params):
+        pass
+
+    await server.initialize_session(types.InitializeParams(
+        capabilities=caps,
+        workspace_folders=[types.WorkspaceFolder(uri=root.as_uri(), name="ws")],
+        initialization_options={"cangjieHome": str(sdk), "cangjieSrc": str(sources),
+                                "cangjieStdxPath": str(stdx), "macroExpansion": False},
+    ))
+    await loaded(server)
+
+    answer = await server.text_document_definition_async(types.DefinitionParams(
+        text_document=types.TextDocumentIdentifier(uri=file.as_uri()),
+        position=types.Position(line=2, character=22),
+    ))
+
+    [(path, line, column)] = targets(answer)
+    assert path == sources / "stdx/encoding/json/json_value.cj"
+    assert path.read_text(encoding="utf-8").splitlines()[line][column:].startswith("JsonValue")
+    std_answer = await server.text_document_definition_async(types.DefinitionParams(
+        text_document=types.TextDocumentIdentifier(uri=file.as_uri()),
+        position=types.Position(line=2, character=39),
+    ))
+    [(std_path, line, column)] = targets(std_answer)
+    assert std_path == sources / "std/core/string.cj"
+    assert std_path.read_text(encoding="utf-8").splitlines()[line][column:].startswith("String")
     await server.shutdown_session()

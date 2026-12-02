@@ -8,7 +8,7 @@ import platform.executableFile
 
 const NOTES =
     """
-{"tag_name":"1.3.0-alpha.20261002001050","body":"## Cangjie Nightly Build Version: **1.3.0-alpha.20261002001050**\\n\\n## Commit IDs / 构建提交ID\\n\\n- **cangjie_compiler**: `514a5a209e42`\\n- **cangjie_runtime**: `5d555bcc34d6`\\n- **cangjie_tools**: `3009d063056e`\\n"}
+{"tag_name":"1.3.0-alpha.20261002001050","body":"## Cangjie Nightly Build Version: **1.3.0-alpha.20261002001050**\\n\\n## Commit IDs / 构建提交ID\\n\\n- **cangjie_compiler**: `514a5a209e42`\\n- **cangjie_runtime**: `5d555bcc34d6`\\n- **cangjie_stdx**: `abc123456789`\\n- **cangjie_tools**: `3009d063056e`\\n"}
 """
 
 const VERSION_OUTPUT =
@@ -37,15 +37,9 @@ class FakeSrcHost <: SrcHost {
         pages.get(url)
     }
 
-    public func download(url: String, to: Path): Bool {
-        asked.add("download ${url}")
-        File.writeTo(to, "archive".toArray())
-        true
-    }
-
-    public func unpack(archive: Path, into: Path): Bool {
-        asked.add("unpack")
-        for ((path, text) in tree) {
+    public func checkout(repo: String, revision: String, into: Path): Bool {
+        asked.add("checkout ${repo} ${revision}")
+        for ((path, text) in tree where path.startsWith(repo)) {
             let file = path.split("/").fold(into) { dir, name => dir.join(name) }
             Directory.create(file.parent, recursive: true)
             File.writeTo(file, text.toArray())
@@ -64,7 +58,12 @@ let RUNTIME_TREE =
         ("cangjie_runtime-5d555bcc34d6/LICENSE", "license"),
         ("cangjie_runtime-5d555bcc34d6/stdlib/libs/CMakeLists.txt", ""),
         ("cangjie_runtime-5d555bcc34d6/stdlib/libs/std/core/string.cj", "package std.core\n"),
-        ("cangjie_runtime-5d555bcc34d6/runtime/src/gc.cpp", "")
+        ("cangjie_runtime-5d555bcc34d6/runtime/src/gc.cpp", ""),
+        ("cangjie_stdx-abc123456789/LICENSE", "stdx license"),
+        (
+            "cangjie_stdx-abc123456789/src/stdx/encoding/json/json_value.cj",
+            "package stdx.encoding.json"
+        )
     ]
 
 func sdkHome(): Path {
@@ -103,10 +102,10 @@ class FetchSrcTest {
     @TestCase
     func theCommitIsTheOneTheReleaseNotesNameForCangjieRuntime() {
         // act, assert
-        @Expect(runtimeCommitOf(NOTES), Some("5d555bcc34d6"))
-        @Expect(runtimeCommitOf("- **cangjie_runtime**: `not-a-commit`"), Option<String>.None)
-        @Expect(runtimeCommitOf("- **cangjie_runtime**: 5d555bcc34d6"), Option<String>.None)
-        @Expect(runtimeCommitOf("{\"message\":\"Not Found\"}"), Option<String>.None)
+        @Expect(sourceCommitOf(NOTES, "cangjie_runtime"), Some("5d555bcc34d6"))
+        @Expect(sourceCommitOf("- **cangjie_runtime**: `not-a-commit`", "cangjie_runtime"), Option<String>.None)
+        @Expect(sourceCommitOf("- **cangjie_runtime**: 5d555bcc34d6", "cangjie_runtime"), Option<String>.None)
+        @Expect(sourceCommitOf("{}", "cangjie_runtime"), Option<String>.None)
     }
 
     @TestCase
@@ -124,6 +123,9 @@ class FetchSrcTest {
         @Expect(exitCode, 0)
         @Expect(String.fromUtf8(File.readFrom(dir.join("std").join("core").join("string.cj"))), "package std.core\n")
         @Expect(exists(dir.join("LICENSE")))
+        @Expect(exists(dir.join("LICENSE.stdx")))
+        @Expect(exists(dir.join("stdx/encoding/json/json_value.cj")))
+        @Expect(stampOf(dir, name: STDX_STAMP), Some("abc123456789"))
         @Expect(!exists(dir.join("CMakeLists.txt")))
         @Expect(!exists(dir.join("runtime")))
         @Expect(stampOf(dir), Some("5d555bcc34d6"))
@@ -132,8 +134,8 @@ class FetchSrcTest {
         @Expect(host.asked.toArray(), [
             "cjc ${executableFile("cjc")}",
             "get ${GITHUB_NOTES}",
-            "download https://github.com/cangjie-bot/cangjie_runtime/archive/5d555bcc34d6.tar.gz",
-            "unpack"
+            "checkout cangjie_runtime 5d555bcc34d6",
+            "checkout cangjie_stdx abc123456789"
         ])
     }
 
@@ -164,6 +166,7 @@ class FetchSrcTest {
             ByteBuffer(),
             ByteBuffer()
         )
+        Directory.create(home.join("src.part"))
         let host = FakeSrcHost(VERSION_OUTPUT, HashMap([(GITHUB_NOTES, NOTES)]), RUNTIME_TREE)
 
         // act
@@ -171,7 +174,7 @@ class FetchSrcTest {
 
         // assert
         @Expect(exitCode, 0)
-        @Expect(host.asked.toArray().filter {it => it.startsWith("download")}.size, 0)
+        @Expect(host.asked.toArray().filter {it => it.startsWith("checkout")}.size, 0)
     }
 
     @TestCase
@@ -216,7 +219,11 @@ class FetchSrcTest {
     func aVersionNoReleaseNotesNameIsAFailureSayingSo() {
         // arrange
         let home = sdkHome()
-        let host = FakeSrcHost("Cangjie Compiler: 1.0.0 (cjnative)\n", HashMap(), RUNTIME_TREE)
+        let host = FakeSrcHost(
+            "Cangjie Compiler: 1.0.0-alpha.000 (cjnative)\n",
+            HashMap(),
+            RUNTIME_TREE
+        )
         let (out, err) = (ByteBuffer(), ByteBuffer())
 
         // act
@@ -225,8 +232,80 @@ class FetchSrcTest {
         // assert
         @Expect(exitCode, 1)
         @Expect(written(out), "")
-        @Expect(written(err).contains("a release SDK's sources are not fetched"))
+        @Expect(written(err).contains("no release notes"))
         @Expect(!exists(home.join("src")))
+    }
+
+    @TestCase
+    func releaseTagsUseTheLtsSourceLayoutWithoutNightlyNotes(): Unit {
+        let home = sdkHome()
+        let dir = home.join("src")
+        let host = FakeSrcHost(
+            None,
+            HashMap(),
+            [
+                ("cangjie_runtime-v1.0.5/std/libs/std/core/string.cj", "package std.core"),
+                (
+                    "cangjie_stdx-v1.0.5.1/src/stdx/encoding/json/json_value.cj",
+                    "package stdx.encoding.json"
+                )
+            ]
+        )
+
+        try {
+            let code = fetchSrc(home, dir, host, ByteBuffer(), ByteBuffer(), version: "1.0.5")
+
+            @Expect(code, 0)
+            @Expect(host.asked.toArray(), ["checkout cangjie_runtime v1.0.5", "checkout cangjie_stdx v1.0.5.1"])
+            @Expect(exists(dir.join("std/core/string.cj")))
+            @Expect(exists(dir.join("stdx/encoding/json/json_value.cj")))
+        } finally {
+            removeIfExists(home, recursive: true)
+        }
+    }
+
+    @TestCase
+    func aFailedStdxUpgradePreservesTheExistingStdInstallation(): Unit {
+        let home = sdkHome()
+        let dir = home.join("src")
+        Directory.create(dir.join("std"), recursive: true)
+        File.writeTo(dir.join(SRC_STAMP), "5d555bcc34d6".toArray())
+        File.writeTo(dir.join("std/previous.cj"), "package std".toArray())
+        let host = FakeSrcHost(
+            VERSION_OUTPUT,
+            HashMap([(GITHUB_NOTES, NOTES)]),
+            RUNTIME_TREE.filter { item => item[0].startsWith("cangjie_runtime") }
+        )
+
+        try {
+            let code = fetchSrc(home, dir, host, ByteBuffer(), ByteBuffer())
+
+            @Expect(code, 1)
+            @Expect(exists(dir.join("std/previous.cj")))
+            @Expect(!exists(dir.join(STDX_STAMP)))
+        } finally {
+            removeIfExists(home, recursive: true)
+        }
+    }
+
+    @TestCase
+    func anExistingStagingDirectoryIsLeftToItsOwner(): Unit {
+        let home = sdkHome()
+        let dir = home.join("src")
+        let busy = home.join("src.part")
+        Directory.create(busy)
+        File.writeTo(busy.join("previous"), "in use".toArray())
+        let host = FakeSrcHost(VERSION_OUTPUT, HashMap([(GITHUB_NOTES, NOTES)]), RUNTIME_TREE)
+
+        try {
+            let code = fetchSrc(home, dir, host, ByteBuffer(), ByteBuffer())
+
+            @Expect(code, 1)
+            @Expect(exists(busy.join("previous")))
+            @Expect(!exists(dir))
+        } finally {
+            removeIfExists(home, recursive: true)
+        }
     }
 
     @TestCase

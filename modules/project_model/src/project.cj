@@ -105,6 +105,40 @@ class Loading {
             }
         BinaryModel("std", [VfsPath.file(home).join("modules/${target}/std")], sources: sources)
     }
+
+    /** Only the selected stdx distribution can use the fetched SDK source positions. */
+    func stdxSources(
+        name: String,
+        paths: Array<VfsPath>,
+        packages: Array<BinaryPackage>,
+        discover: Bool
+    ): ?BinarySources {
+        if (name != "stdx") {
+            return None
+        }
+        let path = env("CANGJIE_STDX_PATH") ?? return None
+        if (!Path(path).isAbsolute()) {
+            return None
+        }
+        let root = VfsPath.file(path)
+        // Mode-specific models also watch other modules' roots. Only selected artifacts supply packages there.
+        let scanned: Array<VfsPath> = if (discover) { paths } else { [] }
+        if (scanned.isEmpty() && packages.isEmpty()) {
+            return None
+        }
+        if (
+            !scanned.all { dir => dir == root } ||
+                !packages.all { pkg => pkg.path.parent == Some(root) }
+        ) {
+            return None
+        }
+        let src = env("CANGJIE_SRC") ?? return None
+        if (!Path(src).isAbsolute()) {
+            return None
+        }
+        let dir = VfsPath.file(src).join("stdx")
+        if (isDirectory(dir.toString())) { sourcesOf("stdx", dir) } else { None }
+    }
 }
 
 /**
@@ -357,15 +391,18 @@ func lowerProjectJson(json: ProjectJson, base: VfsPath, loading: Loading): Proje
                 .toArray()
                 .map { pkg => BinaryPackage(pkg[0], loading.resolve(base, pkg[1])) }
         sort(packages, by: { a, b => a.name.compare(b.name) })
+        let paths = (binary.paths ?? []).map { path => loading.resolve(base, path) }
+        let discover = binary.discoverPackages ?? true
         binaries.add(
             BinaryModel(
                 binary.name,
-                (binary.paths ?? []).map { path => loading.resolve(base, path) },
+                paths,
                 packages: packages,
-                discoverPackages: binary.discoverPackages ?? true,
+                discoverPackages: discover,
                 sources: binary
                     .sources
-                    .map { dir => sourcesOf(binary.name, loading.resolve(base, dir)) }
+                    .map { dir => sourcesOf(binary.name, loading.resolve(base, dir)) } ??
+                    loading.stdxSources(binary.name, paths, packages, discover)
             )
         )
     }

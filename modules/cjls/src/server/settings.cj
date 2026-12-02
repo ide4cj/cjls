@@ -38,7 +38,7 @@ let CANGJIE_HOME = Setting<?String>(
 
 let CANGJIE_SRC = Setting<?String>(
     "cangjieSrc",
-    "The sources of the SDK's version, a directory holding `std/` as `cangjie_runtime`'s `stdlib/libs` does, an absolute path (`~`, `$VAR` and `\${VAR}` expanded) or a `file:` URI: looked for first, before `CANGJIE_SRC` and the SDK's `src`. Go to definition on a declaration of `std` goes there; `cjls fetch-src` puts them in the SDK's `src`.",
+    "The sources of the SDK's version, a directory holding `std/` as `cangjie_runtime`'s `stdlib/libs` does, an absolute path (`~`, `$VAR` and `\${VAR}` expanded) or a `file:` URI: looked for first, before `CANGJIE_SRC` and the SDK's `src`. Go to definition uses `std/` and the adjacent `stdx/` for the selected stdx binaries. `cjls fetch-src` installs both in the SDK's `src`.",
     optionalPathSchema(),
     Option<String>.None,
     readOptionalPath

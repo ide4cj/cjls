@@ -203,6 +203,7 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - name: pytest-lsp on this SDK
         env:
+          CJLS_E2E_FETCH_SRC: with-fallback
           CJLS_BIN: ${{ github.workspace }}/bin/cjls
         # cjpm needs the pin's runtime in the test driver; conftest removes SDK variables only
         # from the server child. Let the stdx case discover this release's matching binaries.
@@ -264,6 +265,8 @@ jobs:
         shell: bash
       - uses: astral-sh/setup-uv@v7
       - name: pytest-lsp
+        env:
+          CJLS_E2E_FETCH_SRC: "1"
         run: uv run --project tests/e2e --locked pytest tests/e2e
         shell: bash
 

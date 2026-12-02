@@ -3,6 +3,7 @@ package cjls
 import std.fs.{Directory, FSException, File, FileInfo, Path, exists, removeIfExists, rename}
 import std.io.OutputStream
 import std.process.{ProcessException, executeWithOutput}
+import fjson.{FjException, JsonValue, fromJsonBytes}
 import platform.executableFile
 import project_model.compilerVersionOf
 
@@ -16,17 +17,8 @@ let RELEASE_NOTES =
         "https://api.gitcode.com/api/v5/repos/Cangjie/nightly_build/releases/tags/"
     ]
 
-/**
- * Where `cangjie_runtime` is downloaded at a commit, as a `.tar.gz`: GitHub's mirror alone, gitcode's
- * archives asking for a login.
- */
-const RUNTIME_ARCHIVE = "https://github.com/cangjie-bot/cangjie_runtime/archive/"
-
-/**
- * The file in the sources that names the commit of `cangjie_runtime` they are of: what tells them
- * from a directory of the user's, and a fetch already done.
- */
 const SRC_STAMP = "cangjie_runtime.commit"
+const STDX_STAMP = "cangjie_stdx.commit"
 
 /**
  * What fetching the sources takes from outside the process: the network, `tar`, the SDK's `cjc`.
@@ -43,15 +35,8 @@ interface SrcHost {
      */
     func get(url: String): ?String
 
-    /**
-     * Downloads `url` into the file `to`; `false` on a failure.
-     */
-    func download(url: String, to: Path): Bool
-
-    /**
-     * Unpacks the `.tar.gz` `archive` into the directory `into`; `false` on a failure.
-     */
-    func unpack(archive: Path, into: Path): Bool
+    /** Fetches the repository at the given revision into an empty staging directory. */
+    func checkout(repo: String, revision: String, into: Path): Bool
 }
 
 /**
@@ -66,15 +51,57 @@ class SystemSrcHost <: SrcHost {
         run("curl", ["-fsSL", "--retry", "2", url], None)
     }
 
-    public func download(url: String, to: Path): Bool {
-        // a name relative to the directory, as `unpack`'s
-        let dir = to.parent
-        run("curl", ["-fsSL", "--retry", "2", "-o", to.fileName, url], dir).isSome()
+    public func checkout(repo: String, revision: String, into: Path): Bool {
+        let archive = "sources.tar.gz"
+        let url = "https://github.com/cangjie-bot/${repo}/archive/${revision}.tar.gz"
+        if (run("curl", ["-fsSL", "--retry", "2", "-o", archive, url], into).isSome()) {
+            // GNU tar treats a Windows drive letter in an absolute archive path as a host.
+            if (run("tar", ["-xzf", archive], into).isSome()) {
+                return true
+            }
+            // A partial extraction cannot share the layout used by the fallback checkout.
+            removeIfExists(into, recursive: true)
+            Directory.create(into)
+        }
+        // GitCode's archives require login. Its git endpoint accepts a tag or a full commit.
+        let ref =
+            if (revision.startsWith("v")) {
+                revision
+            } else {
+                fullCommit(repo, revision) ?? return false
+            }
+        let clone = into.join("origin")
+        Directory.create(clone)
+        let origin = "https://gitcode.com/Cangjie/${repo}.git"
+        let trees =
+            if (repo == "cangjie_runtime") {
+                ["stdlib/libs/std", "std/libs/std"]
+            } else {
+                ["src/stdx"]
+            }
+        run("git", ["init", "-q"], clone).isSome() &&
+            run("git", ["remote", "add", "origin", origin], clone).isSome() &&
+            run("git", ["sparse-checkout", "set", "--cone"].concat(trees), clone).isSome() &&
+            run("git", ["fetch", "--depth=1", "--filter=blob:none", "origin", ref], clone)
+                .isSome() &&
+            run("git", ["checkout", "-q", "--detach", "FETCH_HEAD"], clone).isSome()
     }
 
-    public func unpack(archive: Path, into: Path): Bool {
-        // relative: GNU tar, first on `PATH` in Git's shell on Windows, takes `C:\…` for a host
-        run("tar", ["-xzf", archive.toString()], into).isSome()
+    private func fullCommit(repo: String, prefix: String): ?String {
+        let endpoint = "https://api.gitcode.com/api/v5/repos/Cangjie/${repo}/commits/${prefix}"
+        let response = get(endpoint) ?? return None
+        try {
+            let value = fromJsonBytes<JsonValue>(response.toArray()).get("sha") ?? return None
+            let sha =
+                match (value) {
+                    case JsonValue.JsonString(sha) => sha
+                    case _ => return None
+                }
+            if (sha.size == 40 && sha.startsWith(prefix) && sha.toArray().all { b => isHex(b) }) {
+                return sha
+            }
+        } catch (_: FjException) {}
+        None
     }
 
     /**
@@ -90,16 +117,7 @@ class SystemSrcHost <: SrcHost {
     }
 }
 
-/**
- * Puts the sources of `std` of the SDK at `home` into `dir`, laid out as `cangjie_runtime`'s
- * `stdlib/libs`, as `findCangjieSrc` looks for them (D65, D69): the commit of `cangjie_runtime` is the
- * one the release notes of the SDK's nightly name, its version what `cjc --version` prints. Nothing
- * is downloaded if `dir` is of that commit already; a `dir` holding something else is left alone.
- * What it does goes to `err`, the directory filled to `out`.
- *
- * @return the exit code: `1` if the SDK's version or its commit is not found, the download or the
- * unpacking fails, or `dir` holds something else
- */
+/** Installs std and stdx sources for the selected SDK. Writes the destination on success. */
 func fetchSrc(
     home: Path,
     dir: Path,
@@ -142,82 +160,101 @@ func fetchSrcTo(
                 say("${cjc}: no version: is ${home} an SDK?")
                 return 1
         }
-    let commit =
-        match (runtimeCommitOfRelease(version, host)) {
-            case Some(commit) => commit
+    let (runtime, stdx) =
+        match (sourceRevisions(version, host)) {
+            case Some(revisions) => revisions
             case None =>
-                say(
-                    "no release notes of a nightly ${version} name its cangjie_runtime: a release SDK's sources are not fetched; put std's in a directory and name it by CANGJIE_SRC"
-                )
+                say("no release notes of ${version} name both cangjie_runtime and cangjie_stdx")
                 return 1
         }
-    if (stampOf(dir) == Some(commit)) {
-        say("${dir}: std's sources of ${version} already, cangjie_runtime ${commit}")
+    if (
+        stampOf(dir) == Some(runtime) && stampOf(dir, name: STDX_STAMP) == Some(stdx) &&
+            exists(dir.join("std")) &&
+            exists(dir.join("stdx"))
+    ) {
+        say("${dir}: std and stdx sources of ${version} already installed")
         return 0
-    }
-    if (holdsOther(dir)) {
-        say("${dir}: not replaced: it holds no sources fetched by cjls (no ${SRC_STAMP})")
-        return 1
     }
     let part = Path("${dir}.part")
     try {
-        removeIfExists(part, recursive: true)
-        Directory.create(part, recursive: true)
-        let archive = part.join("cangjie_runtime.tar.gz")
-        let url = "${RUNTIME_ARCHIVE}${commit}.tar.gz"
-        say("downloading ${url}")
-        if (!host.download(url, archive)) {
-            say("${url}: not downloaded")
-            return 1
+        if (!exists(part.parent)) {
+            Directory.create(part.parent, recursive: true)
         }
-        let unpacked = part.join("unpacked")
-        Directory.create(unpacked)
-        if (!host.unpack(archive, unpacked)) {
-            say("${archive}: not unpacked")
+        Directory.create(part)
+    } catch (e: FSException) {
+        say("${part}: cannot stage sources: ${e.message}")
+        return 1
+    }
+    let previous = part.join("previous")
+    try {
+        if (holdsOther(dir)) {
+            say("${dir}: not replaced: it holds no sources fetched by cjls (no ${SRC_STAMP})")
             return 1
         }
         let src = part.join("src")
-        if (!layOut(unpacked, src)) {
-            say("${url}: no stdlib/libs/std in it")
-            return 1
+        Directory.create(src)
+        for (
+            (repo, revision, name) in [
+                ("cangjie_runtime", runtime, "std"),
+                ("cangjie_stdx", stdx, "stdx")
+            ]
+        ) {
+            let checkout = part.join(repo)
+            Directory.create(checkout)
+            say("fetching ${repo} at ${revision}")
+            if (!host.checkout(repo, revision, checkout)) {
+                say("${repo} at ${revision}: download failed; the GitCode fallback requires git")
+                return 1
+            }
+            if (!layOut(checkout, src, name)) {
+                say("${repo} at ${revision}: no source directory for ${name}")
+                return 1
+            }
+            File.writeTo(src.join("${repo}.commit"), "${revision}\n".toArray())
         }
-        File.writeTo(src.join(SRC_STAMP), "${commit}\n".toArray())
-        removeIfExists(dir, recursive: true)
-        rename(src, to: dir)
-        say("${dir}: std's sources of ${version}, cangjie_runtime ${commit}")
+        if (exists(dir)) {
+            rename(dir, to: previous)
+        }
+        try {
+            rename(src, to: dir)
+        } catch (e: FSException) {
+            if (exists(previous)) {
+                rename(previous, to: dir)
+            }
+            throw e
+        }
+        removeIfExists(previous, recursive: true)
+        say("${dir}: std and stdx sources of ${version} installed")
         0
     } catch (e: FSException) {
         say("${dir}: not written: ${e.message}")
         1
     } finally {
-        try {
-            removeIfExists(part, recursive: true)
-        } catch (_: FSException) {}
+        // Preserve the backup if a filesystem error also prevented rollback.
+        if (!exists(previous)) {
+            try {
+                removeIfExists(part, recursive: true)
+            } catch (_: FSException) {}
+        }
     }
 }
 
-/**
- * The commit of `cangjie_runtime` the first release notes of `version` that name one give.
- */
-func runtimeCommitOfRelease(version: String, host: SrcHost): ?String {
+/** Release archives follow the SDK and stdx distribution tags (D94); a nightly pins both commits. */
+func sourceRevisions(version: String, host: SrcHost): ?(String, String) {
+    if (!version.contains("-")) {
+        return ("v${version}", "v${version}.1")
+    }
     for (base in RELEASE_NOTES) {
-        if (
-            let Some(commit) <- host
-                .get("${base}${version}")
-                .flatMap { notes => runtimeCommitOf(notes) }
-        ) {
-            return commit
-        }
+        let notes = host.get("${base}${version}") ?? continue
+        let runtime = sourceCommitOf(notes, "cangjie_runtime") ?? continue
+        let stdx = sourceCommitOf(notes, "cangjie_stdx") ?? continue
+        return (runtime, stdx)
     }
     None
 }
 
-/**
- * The commit of `cangjie_runtime` that release notes name, as a nightly's do: a line
- * ``- **cangjie_runtime**: `5d555bcc34d6` ``, here inside the JSON an API answers with.
- */
-func runtimeCommitOf(notes: String): ?String {
-    let key = "**cangjie_runtime**:"
+func sourceCommitOf(notes: String, repo: String): ?String {
+    let key = "**${repo}**:"
     let at = notes.indexOf(key) ?? return None
     let rest = notes[at + key.size..].trimAsciiStart()
     if (!rest.startsWith("`")) {
@@ -239,8 +276,8 @@ func isHex(b: Byte): Bool {
 /**
  * The commit `dir`'s stamp names, `None` without one.
  */
-func stampOf(dir: Path): ?String {
-    let stamp = dir.join(SRC_STAMP)
+func stampOf(dir: Path, name!: String = SRC_STAMP): ?String {
+    let stamp = dir.join(name)
     try {
         if (exists(stamp)) { String.fromUtf8(File.readFrom(stamp)).trimAscii() } else { None }
     } catch (_: FSException) {
@@ -255,24 +292,28 @@ func holdsOther(dir: Path): Bool {
     exists(dir) && stampOf(dir).isNone() && !(FileInfo(dir).isDirectory() && Directory.isEmpty(dir))
 }
 
-/**
- * Moves `std` and the `LICENSE` of the one directory `unpacked` holds, `cangjie_runtime` at a
- * commit, into `src`; `false` if it has no `stdlib/libs/std`.
- */
-func layOut(unpacked: Path, src: Path): Bool {
+/** Keeps the package tree and its license, including the layout used before SDK 1.2. */
+func layOut(unpacked: Path, src: Path, name: String): Bool {
     let tops = Directory.readFrom(unpacked).filter { info => info.isDirectory() }
     if (tops.size != 1) {
         return false
     }
     let top = tops[0].path
-    let std = top.join("stdlib").join("libs").join("std")
-    if (!exists(std)) {
-        return false
+    let locations =
+        if (name == "stdx") { ["src/stdx"] } else { ["stdlib/libs/std", "std/libs/std"] }
+    for (location in locations) {
+        let pkg = top.join(location)
+        if (exists(pkg) && FileInfo(pkg).isDirectory()) {
+            rename(pkg, to: src.join(name))
+            let license = top.join("LICENSE")
+            if (exists(license)) {
+                rename(
+                    license,
+                    to: src.join(if (name == "std") { "LICENSE" } else { "LICENSE.stdx" })
+                )
+            }
+            return true
+        }
     }
-    Directory.create(src)
-    rename(std, to: src.join("std"))
-    if (exists(top.join("LICENSE"))) {
-        rename(top.join("LICENSE"), to: src.join("LICENSE"))
-    }
-    true
+    false
 }

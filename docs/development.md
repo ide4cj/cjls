@@ -143,8 +143,15 @@ inspection:
 | `target/release/bin/cjls project --dir <dir>` | Print the detected project as `cj-project.json` |
 | `target/release/bin/cjls fmt --check build.cj modules` | Report source files that need formatting; exit nonzero if any |
 | `target/release/bin/cjls fmt <path>...` | Format selected files in place |
-| `target/release/bin/cjls fetch-src --dir <dir>` | Download the detected SDK's std sources for navigation |
+| `target/release/bin/cjls fetch-src --dir <dir>` | Download the detected SDK's matching std and stdx sources for navigation |
 | `target/release/bin/cjls --config-schema` | Print the settings JSON Schema |
+
+`cjls fetch-src` installs both source trees in `$CANGJIE_HOME/src` by default.
+Nightlies use the two commits in their release notes. Supported releases use
+`cangjie_runtime` at `v<version>` and `cangjie_stdx` at `v<version>.1`.
+For a custom destination, set `cangjieSrc` or `CANGJIE_SRC` to that directory.
+A project declaring the matching stdx binaries via `CANGJIE_STDX_PATH` or
+`cangjieStdxPath` can then navigate into stdx source declarations.
 
 The server and generator CLIs use [jian](https://github.com/FilaCo/jian) as a Git dependency;
 `cjpm.lock` records the resolved commit. The first build needs GitHub access to

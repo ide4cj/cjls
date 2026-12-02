@@ -219,6 +219,10 @@ The editor's `cangjieStdxPath` overrides `CANGJIE_STDX_PATH` for project path
 expansion; otherwise the process environment is preserved. stdx is loaded only
 when declared in the manifest (for example, `path-option = ["${CANGJIE_STDX_PATH}"]`
 in the target's `bin-dependencies`). No SDK-relative stdx path is assumed.
+When that distribution is selected and the SDK source root also holds `stdx/`,
+the loader attaches its source packages for navigation. An explicit JSON
+`sources` directory takes precedence. A stdx dependency resolved from a
+different binary directory keeps its own source configuration.
 Changing this setting reloads projects. Missing variables are reported by path
 expansion. Macro builds use the resulting binary paths from the analysis model.
 The selected SDK's `bin/cjc --version` supplies its version and exact LTS, STS or
