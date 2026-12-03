@@ -324,6 +324,57 @@ path-option = ["\${CANGJIE_STDX_PATH}"]
     }
 
     @TestCase
+    func stdxSourceAttachmentFollowsTheSelectedArtifactsInAMode(): Unit {
+        // arrange
+        let manifest =
+            """
+[package]
+name = "app"
+[target.x86_64-unknown-linux-gnu.release.bin-dependencies]
+path-option = ["\${CANGJIE_STDX_PATH}", "other"]
+"""
+        let dir = tree(
+            [
+                ("cjpm.toml", manifest),
+                ("other/helper.cjo", ""),
+                ("sdk-bin/stdx/stdx.encoding.json.cjo", ""),
+                ("sdk-src/stdx/encoding/json/json_value.cj", "")
+            ]
+        )
+        let bin = dir.join("sdk-bin/stdx")
+        let src = dir.join("sdk-src")
+        let env = withCangjieStdxPath(
+            { name: String => if (name == "CANGJIE_SRC") { src.toString() } else { sdkEnv(name) } },
+            bin.toString()
+        )
+
+        try {
+            // act
+            let model =
+                loadCjpmProject(dir.join("cjpm.toml"), env: env, cfg: LINUX).getOrThrow().model
+
+            // assert
+            let stdx = model
+                .binaries
+                .iterator()
+                .filter { binary => binary.name == "stdx" }
+                .next()
+                .getOrThrow()
+            let other = model
+                .binaries
+                .iterator()
+                .filter { binary => binary.name == "helper" }
+                .next()
+                .getOrThrow()
+
+            @Expect(stdx.sources.map { sources => sources.dir }, Some(src.join("stdx")))
+            @Expect(other.sources.isNone())
+        } finally {
+            removeTree(dir)
+        }
+    }
+
+    @TestCase
     func aWorkspaceIsItsMembersAndThePathDependenciesTheyReach() {
         // arrange
         let dir = tree(
