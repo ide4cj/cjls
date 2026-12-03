@@ -178,6 +178,27 @@ class FetchSrcTest {
     }
 
     @TestCase
+    func aMatchingInstallationWithAMissingLicenseIsRepaired(): Unit {
+        // arrange
+        let home = sdkHome()
+        let dir = home.join("src")
+        let host = FakeSrcHost(VERSION_OUTPUT, HashMap([(GITHUB_NOTES, NOTES)]), RUNTIME_TREE)
+        try {
+            fetchSrc(home, dir, host, ByteBuffer(), ByteBuffer())
+            removeIfExists(dir.join("LICENSE.stdx"))
+
+            // act
+            let code = fetchSrc(home, dir, host, ByteBuffer(), ByteBuffer())
+
+            // assert
+            @Expect(code, 0)
+            @Expect(String.fromUtf8(File.readFrom(dir.join("LICENSE.stdx"))), "stdx license")
+        } finally {
+            removeIfExists(home, recursive: true)
+        }
+    }
+
+    @TestCase
     func sourcesOfAnotherCommitAreReplaced() {
         // arrange
         let home = sdkHome()
@@ -238,12 +259,15 @@ class FetchSrcTest {
 
     @TestCase
     func releaseTagsUseTheLtsSourceLayoutWithoutNightlyNotes(): Unit {
+        // arrange
         let home = sdkHome()
         let dir = home.join("src")
         let host = FakeSrcHost(
             None,
             HashMap(),
             [
+                ("cangjie_runtime-v1.0.5/LICENSE", "runtime license"),
+                ("cangjie_stdx-v1.0.5.1/LICENSE", "stdx license"),
                 ("cangjie_runtime-v1.0.5/std/libs/std/core/string.cj", "package std.core"),
                 (
                     "cangjie_stdx-v1.0.5.1/src/stdx/encoding/json/json_value.cj",
@@ -253,8 +277,10 @@ class FetchSrcTest {
         )
 
         try {
+            // act
             let code = fetchSrc(home, dir, host, ByteBuffer(), ByteBuffer(), version: "1.0.5")
 
+            // assert
             @Expect(code, 0)
             @Expect(host.asked.toArray(), ["checkout cangjie_runtime v1.0.5", "checkout cangjie_stdx v1.0.5.1"])
             @Expect(exists(dir.join("std/core/string.cj")))
@@ -266,6 +292,7 @@ class FetchSrcTest {
 
     @TestCase
     func aFailedStdxUpgradePreservesTheExistingStdInstallation(): Unit {
+        // arrange
         let home = sdkHome()
         let dir = home.join("src")
         Directory.create(dir.join("std"), recursive: true)
@@ -278,8 +305,10 @@ class FetchSrcTest {
         )
 
         try {
+            // act
             let code = fetchSrc(home, dir, host, ByteBuffer(), ByteBuffer())
 
+            // assert
             @Expect(code, 1)
             @Expect(exists(dir.join("std/previous.cj")))
             @Expect(!exists(dir.join(STDX_STAMP)))
@@ -289,7 +318,40 @@ class FetchSrcTest {
     }
 
     @TestCase
+    func aMissingLicensePreservesTheInstalledSources(): Unit {
+        for (
+            missing in ["cangjie_runtime-5d555bcc34d6/LICENSE", "cangjie_stdx-abc123456789/LICENSE"]
+        ) {
+            // arrange
+            let home = sdkHome()
+            let dir = home.join("src")
+            Directory.create(dir.join("std"), recursive: true)
+            File.writeTo(dir.join(SRC_STAMP), "old".toArray())
+            File.writeTo(dir.join("std/previous.cj"), "package std".toArray())
+            let tree = RUNTIME_TREE.filter { item => item[0] != missing }
+            let host = FakeSrcHost(VERSION_OUTPUT, HashMap([(GITHUB_NOTES, NOTES)]), tree)
+            let (out, err) = (ByteBuffer(), ByteBuffer())
+
+            try {
+                // act
+                let code = fetchSrc(home, dir, host, out, err)
+
+                // assert
+                @Expect(code, 1)
+                @Expect(written(out), "")
+                @Expect(written(err).contains("LICENSE"))
+                @Expect(stampOf(dir), Some("old"))
+                @Expect(exists(dir.join("std/previous.cj")))
+                @Expect(!exists(home.join("src.part")))
+            } finally {
+                removeIfExists(home, recursive: true)
+            }
+        }
+    }
+
+    @TestCase
     func anExistingStagingDirectoryIsLeftToItsOwner(): Unit {
+        // arrange
         let home = sdkHome()
         let dir = home.join("src")
         let busy = home.join("src.part")
@@ -298,8 +360,10 @@ class FetchSrcTest {
         let host = FakeSrcHost(VERSION_OUTPUT, HashMap([(GITHUB_NOTES, NOTES)]), RUNTIME_TREE)
 
         try {
+            // act
             let code = fetchSrc(home, dir, host, ByteBuffer(), ByteBuffer())
 
+            // assert
             @Expect(code, 1)
             @Expect(exists(busy.join("previous")))
             @Expect(!exists(dir))

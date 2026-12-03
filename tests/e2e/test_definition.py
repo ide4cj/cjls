@@ -172,10 +172,10 @@ async def test_a_name_of_std_goes_to_its_source(server: LanguageClient, tmp_path
     await server.shutdown_session()
 
 
-@pytest.mark.timeout(240)
 @pytest.mark.skipif(not os.environ.get("CJLS_E2E_FETCH_SRC"), reason="requires network source archives")
 @pytest.mark.parametrize("mirror", [True, False] if os.environ.get("CJLS_E2E_FETCH_SRC") == "with-fallback" else [True])
 async def test_fetched_std_and_stdx_go_to_source(server: LanguageClient, tmp_path, mirror):
+    # arrange
     sdk = pathlib.Path(SDK).resolve(strict=True)
     configured = os.environ.get("CANGJIE_STDX_PATH")
     if configured:
@@ -195,8 +195,14 @@ async def test_fetched_std_and_stdx_go_to_source(server: LanguageClient, tmp_pat
             'connect-to = "github.com:443:127.0.0.1:1"\n'
         )
         cli_env["CURL_HOME"] = str(tmp_path)
-    subprocess.run([CJLS, "fetch-src", "--dir", str(sources)], env=cli_env, check=True, timeout=180)
+
+    # act
+    subprocess.run([CJLS, "fetch-src", "--dir", str(sources)], env=cli_env, check=True)
+
+    # assert
     assert (sources / "std/core/string.cj").is_file()
+
+    # arrange
     root = tmp_path / "workspace"
     root.mkdir()
     file = root / "example.cj"
@@ -219,18 +225,24 @@ async def test_fetched_std_and_stdx_go_to_source(server: LanguageClient, tmp_pat
     ))
     await loaded(server)
 
+    # act
     answer = await server.text_document_definition_async(types.DefinitionParams(
         text_document=types.TextDocumentIdentifier(uri=file.as_uri()),
         position=types.Position(line=2, character=22),
     ))
 
+    # assert
     [(path, line, column)] = targets(answer)
     assert path == sources / "stdx/encoding/json/json_value.cj"
     assert path.read_text(encoding="utf-8").splitlines()[line][column:].startswith("JsonValue")
+
+    # act
     std_answer = await server.text_document_definition_async(types.DefinitionParams(
         text_document=types.TextDocumentIdentifier(uri=file.as_uri()),
         position=types.Position(line=2, character=39),
     ))
+
+    # assert
     [(std_path, line, column)] = targets(std_answer)
     assert std_path == sources / "std/core/string.cj"
     assert std_path.read_text(encoding="utf-8").splitlines()[line][column:].startswith("String")

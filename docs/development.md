@@ -147,7 +147,9 @@ inspection:
 | `target/release/bin/cjls --config-schema` | Print the settings JSON Schema |
 
 `cjls fetch-src` installs both source trees in `$CANGJIE_HOME/src` by default.
-Nightlies use the two commits in their release notes. Supported releases use
+It stages both packages with their licenses (`LICENSE` and `LICENSE.stdx`)
+before replacing an existing installation. Nightlies use the two commits in
+their release notes. Supported releases use
 `cangjie_runtime` at `v<version>` and `cangjie_stdx` at `v<version>.1`.
 For a custom destination, set `cangjieSrc` or `CANGJIE_SRC` to that directory.
 A project declaring the matching stdx binaries via `CANGJIE_STDX_PATH` or

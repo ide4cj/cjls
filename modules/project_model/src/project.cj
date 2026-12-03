@@ -106,12 +106,14 @@ class Loading {
         BinaryModel("std", [VfsPath.file(home).join("modules/${target}/std")], sources: sources)
     }
 
-    /** Only the selected stdx distribution can use the fetched SDK source positions. */
+    /**
+     * Only the selected stdx distribution can use the fetched SDK source positions.
+     */
     func stdxSources(
         name: String,
         paths: Array<VfsPath>,
         packages: Array<BinaryPackage>,
-        discover: Bool
+        discover!: Bool
     ): ?BinarySources {
         if (name != "stdx") {
             return None
@@ -402,7 +404,7 @@ func lowerProjectJson(json: ProjectJson, base: VfsPath, loading: Loading): Proje
                 sources: binary
                     .sources
                     .map { dir => sourcesOf(binary.name, loading.resolve(base, dir)) } ??
-                    loading.stdxSources(binary.name, paths, packages, discover)
+                    loading.stdxSources(binary.name, paths, packages, discover: discover)
             )
         )
     }

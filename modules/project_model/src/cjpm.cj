@@ -883,7 +883,7 @@ class CjpmLowering {
                         binary.name,
                         binary.paths,
                         binary.packages,
-                        binary.discoverPackages
+                        discover: binary.discoverPackages
                     )
                 )
             )

@@ -35,7 +35,9 @@ interface SrcHost {
      */
     func get(url: String): ?String
 
-    /** Fetches the repository at the given revision into an empty staging directory. */
+    /**
+     * Fetches the repository at the given revision into an empty staging directory.
+     */
     func checkout(repo: String, revision: String, into: Path): Bool
 }
 
@@ -52,11 +54,11 @@ class SystemSrcHost <: SrcHost {
     }
 
     public func checkout(repo: String, revision: String, into: Path): Bool {
-        let archive = "sources.tar.gz"
+        const ARCHIVE = "sources.tar.gz"
         let url = "https://github.com/cangjie-bot/${repo}/archive/${revision}.tar.gz"
-        if (run("curl", ["-fsSL", "--retry", "2", "-o", archive, url], into).isSome()) {
+        if (run("curl", ["-fsSL", "--retry", "2", "-o", ARCHIVE, url], into).isSome()) {
             // GNU tar treats a Windows drive letter in an absolute archive path as a host.
-            if (run("tar", ["-xzf", archive], into).isSome()) {
+            if (run("tar", ["-xzf", ARCHIVE], into).isSome()) {
                 return true
             }
             // A partial extraction cannot share the layout used by the fallback checkout.
@@ -117,7 +119,9 @@ class SystemSrcHost <: SrcHost {
     }
 }
 
-/** Installs std and stdx sources for the selected SDK. Writes the destination on success. */
+/**
+ * Installs std and stdx sources for the selected SDK. Writes the destination on success.
+ */
 func fetchSrc(
     home: Path,
     dir: Path,
@@ -170,11 +174,27 @@ func fetchSrcTo(
     if (
         stampOf(dir) == Some(runtime) && stampOf(dir, name: STDX_STAMP) == Some(stdx) &&
             exists(dir.join("std")) &&
-            exists(dir.join("stdx"))
+            exists(dir.join("stdx")) &&
+            hasLicense(dir.join("LICENSE")) &&
+            hasLicense(dir.join("LICENSE.stdx"))
     ) {
         say("${dir}: std and stdx sources of ${version} already installed")
         return 0
     }
+    installSources(dir, version, runtime, stdx, host, say)
+}
+
+/**
+ * Owns the staging directory until installation completes or a failed rollback needs its backup.
+ */
+private func installSources(
+    dir: Path,
+    version: String,
+    runtime: String,
+    stdx: String,
+    host: SrcHost,
+    say: (String) -> Unit
+): Int64 {
     let part = Path("${dir}.part")
     try {
         if (!exists(part.parent)) {
@@ -193,37 +213,10 @@ func fetchSrcTo(
         }
         let src = part.join("src")
         Directory.create(src)
-        for (
-            (repo, revision, name) in [
-                ("cangjie_runtime", runtime, "std"),
-                ("cangjie_stdx", stdx, "stdx")
-            ]
-        ) {
-            let checkout = part.join(repo)
-            Directory.create(checkout)
-            say("fetching ${repo} at ${revision}")
-            if (!host.checkout(repo, revision, checkout)) {
-                say("${repo} at ${revision}: download failed; the GitCode fallback requires git")
-                return 1
-            }
-            if (!layOut(checkout, src, name)) {
-                say("${repo} at ${revision}: no source directory for ${name}")
-                return 1
-            }
-            File.writeTo(src.join("${repo}.commit"), "${revision}\n".toArray())
+        if (!stageSources(part, src, runtime, stdx, host, say)) {
+            return 1
         }
-        if (exists(dir)) {
-            rename(dir, to: previous)
-        }
-        try {
-            rename(src, to: dir)
-        } catch (e: FSException) {
-            if (exists(previous)) {
-                rename(previous, to: dir)
-            }
-            throw e
-        }
-        removeIfExists(previous, recursive: true)
+        replaceSources(src, dir, previous)
         say("${dir}: std and stdx sources of ${version} installed")
         0
     } catch (e: FSException) {
@@ -239,7 +232,67 @@ func fetchSrcTo(
     }
 }
 
-/** Release archives follow the SDK and stdx distribution tags (D94); a nightly pins both commits. */
+/**
+ * Stages both package trees and their licenses before the installed sources can be displaced.
+ */
+private func stageSources(
+    part: Path,
+    src: Path,
+    runtime: String,
+    stdx: String,
+    host: SrcHost,
+    say: (String) -> Unit
+): Bool {
+    for (
+        (repo, revision, name) in [
+            ("cangjie_runtime", runtime, "std"),
+            ("cangjie_stdx", stdx, "stdx")
+        ]
+    ) {
+        let checkout = part.join(repo)
+        Directory.create(checkout)
+        say("fetching ${repo} at ${revision}")
+        if (!host.checkout(repo, revision, checkout)) {
+            say("${repo} at ${revision}: download failed; the GitCode fallback requires git")
+            return false
+        }
+        if (!layOut(checkout, src, name)) {
+            say("${repo} at ${revision}: no source directory for ${name}")
+            return false
+        }
+        File.writeTo(src.join("${repo}.commit"), "${revision}\n".toArray())
+    }
+    true
+}
+
+/**
+ * Restores the previous installation if moving the staged sources into place fails.
+ */
+private func replaceSources(src: Path, dir: Path, previous: Path): Unit {
+    if (exists(dir)) {
+        rename(dir, to: previous)
+    }
+    try {
+        rename(src, to: dir)
+    } catch (e: FSException) {
+        if (exists(previous)) {
+            rename(previous, to: dir)
+        }
+        throw e
+    }
+    removeIfExists(previous, recursive: true)
+}
+
+/**
+ * Both staged and cached source trees need a regular license file.
+ */
+private func hasLicense(path: Path): Bool {
+    exists(path) && FileInfo(path).isRegular()
+}
+
+/**
+ * Release archives follow the SDK and stdx distribution tags (D94); a nightly pins both commits.
+ */
 func sourceRevisions(version: String, host: SrcHost): ?(String, String) {
     if (!version.contains("-")) {
         return ("v${version}", "v${version}.1")
@@ -253,6 +306,9 @@ func sourceRevisions(version: String, host: SrcHost): ?(String, String) {
     None
 }
 
+/**
+ * Reads the hexadecimal commit listed for the repository in a nightly's release notes.
+ */
 func sourceCommitOf(notes: String, repo: String): ?String {
     let key = "**${repo}**:"
     let at = notes.indexOf(key) ?? return None
@@ -292,7 +348,10 @@ func holdsOther(dir: Path): Bool {
     exists(dir) && stampOf(dir).isNone() && !(FileInfo(dir).isDirectory() && Directory.isEmpty(dir))
 }
 
-/** Keeps the package tree and its license, including the layout used before SDK 1.2. */
+/**
+ * Keeps the package tree and its license, including the layout used before SDK 1.2.
+ * @throws FSException - if the license is missing or the files cannot be moved.
+ */
 func layOut(unpacked: Path, src: Path, name: String): Bool {
     let tops = Directory.readFrom(unpacked).filter { info => info.isDirectory() }
     if (tops.size != 1) {
@@ -304,14 +363,12 @@ func layOut(unpacked: Path, src: Path, name: String): Bool {
     for (location in locations) {
         let pkg = top.join(location)
         if (exists(pkg) && FileInfo(pkg).isDirectory()) {
-            rename(pkg, to: src.join(name))
             let license = top.join("LICENSE")
-            if (exists(license)) {
-                rename(
-                    license,
-                    to: src.join(if (name == "std") { "LICENSE" } else { "LICENSE.stdx" })
-                )
+            if (!hasLicense(license)) {
+                throw FSException("missing LICENSE file for ${name} in ${top}")
             }
+            rename(pkg, to: src.join(name))
+            rename(license, to: src.join(if (name == "std") { "LICENSE" } else { "LICENSE.stdx" }))
             return true
         }
     }

@@ -325,6 +325,7 @@ path-option = ["\${CANGJIE_STDX_PATH}"]
 
     @TestCase
     func stdxSourceAttachmentFollowsTheSelectedArtifactsInAMode(): Unit {
+        // arrange
         let manifest =
             """
 [package]
@@ -348,8 +349,11 @@ path-option = ["\${CANGJIE_STDX_PATH}", "other"]
         )
 
         try {
+            // act
             let model =
                 loadCjpmProject(dir.join("cjpm.toml"), env: env, cfg: LINUX).getOrThrow().model
+
+            // assert
             let stdx = model
                 .binaries
                 .iterator()
