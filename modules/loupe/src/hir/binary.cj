@@ -452,8 +452,9 @@ class BinaryLowerer {
                 case Some(DeclInfo.AsVarInfo(var_)) => var_.isMemberParam
                 case _ => false
             }
+        // The December 2026 SDK marks its compiler-owned types CompilerAdd too.
         if (
-            attributes.has(Attribute.CompilerAdd) &&
+            decl.kind != DeclKind.BuiltInDecl && attributes.has(Attribute.CompilerAdd) &&
                 !attributes.has(Attribute.PrimaryConstructor) &&
                 !memberParam
         ) {

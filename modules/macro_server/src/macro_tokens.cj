@@ -428,10 +428,17 @@ class MacroTokenWriter {
         valueEnd!: Int64 = end,
         delimiterNum!: UInt32 = 1
     ): Unit {
+        let value = text[valueStart..valueEnd]
+        let kind =
+            if (name == "IDENTIFIER") {
+                numbers.identifierNumber(value)
+            } else {
+                numbers.numberOf(name)
+            }
         out.add(
             TokenData(
-                kind: numbers.numberOf(name),
-                value: text[valueStart..valueEnd],
+                kind: kind,
+                value: value,
                 begin: position(start),
                 end: endPosition(start, end),
                 delimiterNum: delimiterNum

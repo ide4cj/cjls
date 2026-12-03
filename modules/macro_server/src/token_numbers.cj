@@ -176,7 +176,9 @@ let KINDS: Array<String> =
         "HANDLE",
         "ILLEGAL",
         "DOUBLE_COLON",
-        "FEATURES"
+        "FEATURES",
+        "EXCLAVE",
+        "DEMODE"
     ]
 
 /**
@@ -268,10 +270,27 @@ public class TokenNumbers {
                 sentAs: added.map { kind => (kind, "IDENTIFIER") }
             )
         }
+        // November 10 was the first nightly whose Tokens.inc included EXCLAVE and DEMODE.
+        let alpha = "1.3.0-alpha."
+        let olderNightly =
+            version.indexOf(alpha).map { at => version[(at + alpha.size)..] < "20261110001016" } ??
+                false
+        if ((major == 1 && (minor == 1 || minor == 2)) || olderNightly) {
+            return TokenNumbers(KINDS[..165])
+        }
         if (major > 1 || (major == 1 && minor >= 1)) {
             return TokenNumbers(KINDS)
         }
         None
+    }
+
+    /** std.ast lexes these words as dedicated tokens on SDKs that define them. */
+    func identifierNumber(word: String): UInt8 {
+        match (word) {
+            case "exclave" => numbers.get("EXCLAVE") ?? numberOf("IDENTIFIER")
+            case "demode" => numbers.get("DEMODE") ?? numberOf("IDENTIFIER")
+            case _ => numberOf("IDENTIFIER")
+        }
     }
 
     /**

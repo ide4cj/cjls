@@ -121,11 +121,20 @@ class TokenNumbersTest {
     func cjlssOwnTableNumbersTheKindsAsTheSdksTokensIncDoes(): Unit {
         // act: the pinned nightly's, whatever its version (D104)
         let numbers = TokenNumbers
-            .builtin("Cangjie Compiler: 1.3.0-alpha.20261002001050 (cjnative)")
+            .builtin("Cangjie Compiler: 1.3.0-alpha.20261203001009 (cjnative)")
             .getOrThrow()
 
         // assert
         @Expect(numbers.names, sdkNumbers().names)
+    }
+
+    @TestCase[version in ["1.2.0", "1.3.0-alpha.20261109001016"]]
+    func earlierSdksSendModalWordsAsIdentifiers(version: String) {
+        let numbers = TokenNumbers.builtin(version).getOrThrow()
+        for (word in ["exclave", "demode"]) {
+            @Expect(numbers.identifierNumber(word), numbers.numberOf("IDENTIFIER"))
+        }
+        @Expect(numbers.names.size, 165)
     }
 
     @TestCase

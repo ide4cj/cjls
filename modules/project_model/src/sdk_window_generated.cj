@@ -3,4 +3,4 @@ package project_model
 
 const SDK_LTS_VERSION = "1.0.5"
 const SDK_STS_VERSION = "1.2.0"
-const SDK_PIN_VERSION = "1.3.0-alpha.20261102001050"
+const SDK_PIN_VERSION = "1.3.0-alpha.20261203001009"

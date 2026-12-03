@@ -16,7 +16,7 @@ or all platforms. Dates abbreviated as `20260918` refer to nightly build dates;
 exact build timestamps are unknown unless given.
 
 Entries are **open** (fix status unverified), except K4, whose original scenario
-no longer reproduces on the pinned SDK on Linux x86_64 (PR #457). An entry with no
+no longer reproduced on the October 14 nightly on Linux x86_64 (PR #457). An entry with no
 workaround or no known affected cjls path is retained as a reported SDK risk, not
 a new coding restriction. Upstream report URLs are **unrecorded for every entry**:
 repository issues and PRs below are local evidence, not upstream SDK reports.
@@ -37,7 +37,7 @@ or a passing ordinary test run alone does not establish an SDK fix.
 | [K1](#k1) | Spawn immediately before blocking FFI may never start | Yield before stdin read |
 | [K2](#k2) | Known libc names implicitly become fast native calls | Use `readv`, preserve C5 |
 | [K3](#k3) | std stdin read waits for full buffer/EOF | Read stdin through platform FFI |
-| ~~[K4](#k4)~~ | ~~stdx extension funcTable failure across shared libraries~~ | **Retired** — original scenario passes on the pin on Linux x86_64 (#457) |
+| ~~[K4](#k4)~~ | ~~stdx extension funcTable failure across shared libraries~~ | **Retired** — original scenario passed on the October 14 nightly on Linux x86_64 (#457) |
 | [K5](#k5) | LTO produces bad GC stack maps | No LTO |
 | [K6](#k6) | `-dead_strip` aborts at runtime | Do not enable it |
 | [K7](#k7) | Tuple/struct taken from `ArrayList.remove` miscompiled | Read before removing |
@@ -63,6 +63,28 @@ or a passing ordinary test run alone does not establish an SDK fix.
 | [K27](#k27) | `cangjieLex` skips consecutive arrow recombination | Re-lex affected adjacent pairs in the test oracle |
 | [K28](#k28) | Macro server reuses conflicting loaded package code | Known risk; no automatic restart on library switches |
 | [K29](#k29) | `-O2` loses exception subtype with `getOrThrow` and string interpolation | Match the optional manifest and throw directly |
+
+## December 3 nightly recheck
+
+Focused probes on Linux x86_64 with `1.3.0-alpha.20261203001009` reproduced the
+following defects. Other entries retain their last recorded verification.
+
+| ID | Probe and result |
+|---|---|
+| [K3](#k3) | A 64-byte stdin read on a pipe produced no result for two seconds after one byte was flushed. Closing the writer immediately returned a count of one. |
+| [K7](#k7) | At `-O2`, a generic helper returning `entries.remove(at: 0)[1]` from an `ArrayList<(Int64, V)>` returned the **second** entry's string. |
+| [K8](#k8) | Compiling the nested derived pointers from PR #30 with `Outer(Ptr(3)).hashCode()` at `-O2` crashed cjc with SIGSEGV (exit 139). |
+| [K9](#k9) | `Float64.parse("26110439075397.418").toBits()` returned 4807521475180250474. The correctly rounded value is 4807521475180250475. |
+| [K12](#k12) | `cjfmt -f broken.cj -o out.cj` reported unclosed delimiters for `func broken( {` and exited 0. |
+| [K20](#k20) | The linked override-dispatch probe returned 1 through both the base class and interface at `-O0` and `-O1`. Both calls correctly returned 2 at `-O2`. |
+| [K21](#k21) | The linked short-string probe found the same 1,256 collisions among 47,988 strings at `-O2`, including `ab` and `abc`. |
+| [K27](#k27) | Lexing `>=> >=> >>` returned `GT DOUBLE_ARROW GE GT RSHIFT`. The second pair still requires the test-oracle workaround. |
+| [K29](#k29) | The checked-in reproducer caught `ProbeException` at `-O0` (exit 0) and base `Exception` at `-O2` (exit 1). |
+
+The runtime includes an upstream fix for false clearing of live weak references
+during PostTrace, first listed in the [November 27 nightly](https://github.com/cangjie-bot/nightly_build/releases/tag/1.3.0-alpha.20261127001016).
+[K13](#k13) needs the original macOS arm64 retention probe to establish whether
+that change resolves the observed failure. [Runtime fix](https://github.com/cangjielanguage/cangjie_runtime/commit/f10a0585f652a3e5e5cfb8dd79eca14ed9667457).
 
 ## Evidence and use
 
