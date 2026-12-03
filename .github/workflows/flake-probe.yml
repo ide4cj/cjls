@@ -1,0 +1,24 @@
+name: Flake probe
+
+# temporary: an experiment branch's, never merged
+on:
+  push:
+    branches: ['exp/sdk-dec03-k13']
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: ParseLru probe (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-cangjie
+      - run: cjpm test -m modules/loupe --no-progress --target-dir target/test '--filter=FlakeProbeTest.*' --show-all-output
+        shell: bash
