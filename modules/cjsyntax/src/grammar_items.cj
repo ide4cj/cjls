@@ -521,6 +521,17 @@ func paramLists(p: P): Unit {
 func paramList(p: P, typed: Bool): Unit {
     let m = p.start()
     p.bump(LParen)
+    if (typed && p.at(ThisKw)) {
+        let receiver = p.start()
+        p.bump(ThisKw)
+        if (atTypeMode(p)) { typeMode(p) }
+        receiver.complete(p, ThisParam)
+        if (!p.eat(Comma)) {
+            p.expect(RParen)
+            m.complete(p, ParamList)
+            return
+        }
+    }
     while (!p.at(RParen) && !p.atEof() && !p.at(LBrace)) {
         param(p, typed)
         if (!p.eat(Comma)) {

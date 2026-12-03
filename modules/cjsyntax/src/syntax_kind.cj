@@ -86,6 +86,8 @@ let KEYWORDS: HashMap<String, SyntaxKind> = HashMap<String, SyntaxKind>(
         ("false", FalseKw),
         ("common", CommonKw),
         ("specific", SpecificKw),
+        ("exclave", ExclaveKw),
+        ("demode", DemodeKw),
         ("features", FeaturesKw)
     ]
 )
@@ -105,6 +107,8 @@ public enum SyntaxKind <: Equatable<SyntaxKind> & Hashable {
     // Kinds never in a tree
     /** what the parser reads past the end; never in a tree */
     | Eof
+    /** the contextual kind of the identifier local in a mode specifier */
+    | LocalModeName
     /** the contextual kind of an `Ident` naming a builtin annotation; never in a tree */
     | BuiltinAnnotationName
     // Punctuation
@@ -278,6 +282,8 @@ public enum SyntaxKind <: Equatable<SyntaxKind> & Hashable {
     | FalseKw
     | CommonKw
     | SpecificKw
+    | ExclaveKw
+    | DemodeKw
     | FeaturesKw
     // Nodes
     /** what could not be parsed */
@@ -337,9 +343,12 @@ public enum SyntaxKind <: Equatable<SyntaxKind> & Hashable {
     /** `<: A & B` */
     | TypeBoundList
     | ParamList
+    | ThisParam
     | Param
     | RetType
     | Block
+    | ModalType
+    | TypeMode
     | PathType
     | PathSegment
     | PrimType
@@ -408,6 +417,7 @@ public enum SyntaxKind <: Equatable<SyntaxKind> & Hashable {
     | ContinueExpr
     | SpawnExpr
     | SynchronizedExpr
+    | ExclaveExpr
     | UnsafeExpr
     | LambdaExpr
     | LambdaParamList
@@ -442,286 +452,293 @@ public enum SyntaxKind <: Equatable<SyntaxKind> & Hashable {
             case LineComment => 2
             case BlockComment => 3
             case Eof => 4
-            case BuiltinAnnotationName => 5
-            case Dot => 6
-            case Comma => 7
-            case LParen => 8
-            case RParen => 9
-            case LBracket => 10
-            case RBracket => 11
-            case LBrace => 12
-            case RBrace => 13
-            case StarStar => 14
-            case Star => 15
-            case Percent => 16
-            case Slash => 17
-            case Plus => 18
-            case Minus => 19
-            case PlusPlus => 20
-            case MinusMinus => 21
-            case AmpAmp => 22
-            case PipePipe => 23
-            case PipeGt => 24
-            case TildeGt => 25
-            case Bang => 26
-            case Amp => 27
-            case Pipe => 28
-            case Caret => 29
-            case Tilde => 30
-            case LtLt => 31
-            case Colon => 32
-            case ColonColon => 33
-            case Semicolon => 34
-            case Eq => 35
-            case PlusEq => 36
-            case MinusEq => 37
-            case StarEq => 38
-            case StarStarEq => 39
-            case SlashEq => 40
-            case PercentEq => 41
-            case AmpAmpEq => 42
-            case PipePipeEq => 43
-            case AmpEq => 44
-            case PipeEq => 45
-            case CaretEq => 46
-            case LtLtEq => 47
-            case Arrow => 48
-            case LArrow => 49
-            case FatArrow => 50
-            case DotDot => 51
-            case DotDotEq => 52
-            case DotDotDot => 53
-            case Hash => 54
-            case At => 55
-            case AtBang => 56
-            case Question => 57
-            case Lt => 58
-            case Gt => 59
-            case LtEq => 60
-            case LtColon => 61
-            case EqEq => 62
-            case BangEq => 63
-            case Dollar => 64
-            case Backslash => 65
-            case GtGt => 66
-            case GtEq => 67
-            case GtGtEq => 68
-            case QuestionQuestion => 69
-            case ErrorToken => 70
-            case IntLit => 71
-            case FloatLit => 72
-            case RuneLit => 73
-            case ByteLit => 74
-            case RawStringLit => 75
-            case StringStart => 76
-            case StringContent => 77
-            case StringEnd => 78
-            case InterpolationStart => 79
-            case InterpolationEnd => 80
-            case Ident => 81
-            case DollarIdent => 82
-            case Underscore => 83
-            case Int8Kw => 84
-            case Int16Kw => 85
-            case Int32Kw => 86
-            case Int64Kw => 87
-            case IntNativeKw => 88
-            case UInt8Kw => 89
-            case UInt16Kw => 90
-            case UInt32Kw => 91
-            case UInt64Kw => 92
-            case UIntNativeKw => 93
-            case Float16Kw => 94
-            case Float32Kw => 95
-            case Float64Kw => 96
-            case RuneKw => 97
-            case BoolKw => 98
-            case NothingKw => 99
-            case UnitKw => 100
-            case StructKw => 101
-            case EnumKw => 102
-            case VArrayKw => 103
-            case ThisTypeKw => 104
-            case PackageKw => 105
-            case ImportKw => 106
-            case ClassKw => 107
-            case InterfaceKw => 108
-            case FuncKw => 109
-            case MacroKw => 110
-            case QuoteKw => 111
-            case LetKw => 112
-            case VarKw => 113
-            case ConstKw => 114
-            case TypeKw => 115
-            case InitKw => 116
-            case ThisKw => 117
-            case SuperKw => 118
-            case IfKw => 119
-            case ElseKw => 120
-            case CaseKw => 121
-            case TryKw => 122
-            case CatchKw => 123
-            case FinallyKw => 124
-            case ForKw => 125
-            case DoKw => 126
-            case WhileKw => 127
-            case ThrowKw => 128
-            case ReturnKw => 129
-            case ContinueKw => 130
-            case BreakKw => 131
-            case InKw => 132
-            case MatchKw => 133
-            case WhereKw => 134
-            case ExtendKw => 135
-            case WithKw => 136
-            case PropKw => 137
-            case StaticKw => 138
-            case PublicKw => 139
-            case PrivateKw => 140
-            case InternalKw => 141
-            case ProtectedKw => 142
-            case OverrideKw => 143
-            case RedefKw => 144
-            case AbstractKw => 145
-            case SealedKw => 146
-            case OpenKw => 147
-            case ForeignKw => 148
-            case InoutKw => 149
-            case MutKw => 150
-            case UnsafeKw => 151
-            case OperatorKw => 152
-            case SpawnKw => 153
-            case SynchronizedKw => 154
-            case MainKw => 155
-            case IsKw => 156
-            case AsKw => 157
-            case TrueKw => 158
-            case FalseKw => 159
-            case CommonKw => 160
-            case SpecificKw => 161
-            case FeaturesKw => 162
-            case ErrorNode => 163
-            case TokenTree => 164
-            case SourceFile => 165
-            case ExprFile => 166
-            case StmtsFile => 167
-            case FeaturesDirective => 168
-            case PackageHeader => 169
-            case ImportDecl => 170
-            case ImportTree => 171
-            case ImportTreeList => 172
-            case ImportAlias => 173
-            case Name => 174
-            case NameRef => 175
-            case Annotation => 176
-            case AnnotationArgList => 177
-            case Modifiers => 178
-            case FuncDecl => 179
-            case MainDecl => 180
-            case MacroDecl => 181
-            case ClassDecl => 182
-            case InterfaceDecl => 183
-            case StructDecl => 184
-            case EnumDecl => 185
-            case ExtendDecl => 186
-            case TypeAliasDecl => 187
-            case VarDecl => 188
-            case PropDecl => 189
-            case InitDecl => 190
-            case FinalizerDecl => 191
-            case PrimaryInitDecl => 192
-            case EnumCtor => 193
-            case ForeignBlock => 194
-            case MacroExpandDecl => 195
-            case DeclBody => 196
-            case EnumBody => 197
-            case PropBody => 198
-            case PropAccessor => 199
-            case TypeParamList => 200
-            case TypeParam => 201
-            case WhereClause => 202
-            case GenericConstraint => 203
-            case TypeBoundList => 204
-            case ParamList => 205
-            case Param => 206
-            case RetType => 207
-            case Block => 208
-            case PathType => 209
-            case PathSegment => 210
-            case PrimType => 211
-            case TupleType => 212
-            case NamedType => 213
-            case ParenType => 214
-            case FuncType => 215
-            case OptionType => 216
-            case ThisType => 217
-            case VArrayType => 218
-            case TypeArgList => 219
-            case WildcardPat => 220
-            case LiteralPat => 221
-            case BindPat => 222
-            case TypePat => 223
-            case TuplePat => 224
-            case EnumPat => 225
-            case CatchPat => 226
-            case Literal => 227
-            case StringLit => 228
-            case Interpolation => 229
-            case RefExpr => 230
-            case MemberAccessExpr => 231
-            case CallExpr => 232
-            case ArgList => 233
-            case Arg => 234
-            case TrailingLambdaExpr => 235
-            case IndexExpr => 236
-            case OptionalExpr => 237
-            case UnaryExpr => 238
-            case BinExpr => 239
-            case IsExpr => 240
-            case AsExpr => 241
-            case RangeExpr => 242
-            case PostfixExpr => 243
-            case ParenExpr => 244
-            case TupleExpr => 245
-            case ArrayExpr => 246
-            case UnitExpr => 247
-            case IfExpr => 248
-            case LetExpr => 249
-            case MatchExpr => 250
-            case MatchBody => 251
-            case MatchCase => 252
-            case Guard => 253
-            case TryExpr => 254
-            case ResourceList => 255
-            case ResourceDecl => 256
-            case CatchClause => 257
-            case FinallyClause => 258
-            case ForInExpr => 259
-            case WhileExpr => 260
-            case DoWhileExpr => 261
-            case ThrowExpr => 262
-            case ReturnExpr => 263
-            case BreakExpr => 264
-            case ContinueExpr => 265
-            case SpawnExpr => 266
-            case SynchronizedExpr => 267
-            case UnsafeExpr => 268
-            case LambdaExpr => 269
-            case LambdaParamList => 270
-            case LambdaParam => 271
-            case ThisExpr => 272
-            case SuperExpr => 273
-            case WildcardExpr => 274
-            case TypeConvExpr => 275
-            case PrimTypeExpr => 276
-            case VArrayExpr => 277
-            case QuoteExpr => 278
-            case QuoteInterpolation => 279
-            case MacroExpandExpr => 280
-            case MacroAttr => 281
-            case DataArg => 282
-            case TypesArg => 283
-            case MacroArgs => 284
+            case LocalModeName => 5
+            case BuiltinAnnotationName => 6
+            case Dot => 7
+            case Comma => 8
+            case LParen => 9
+            case RParen => 10
+            case LBracket => 11
+            case RBracket => 12
+            case LBrace => 13
+            case RBrace => 14
+            case StarStar => 15
+            case Star => 16
+            case Percent => 17
+            case Slash => 18
+            case Plus => 19
+            case Minus => 20
+            case PlusPlus => 21
+            case MinusMinus => 22
+            case AmpAmp => 23
+            case PipePipe => 24
+            case PipeGt => 25
+            case TildeGt => 26
+            case Bang => 27
+            case Amp => 28
+            case Pipe => 29
+            case Caret => 30
+            case Tilde => 31
+            case LtLt => 32
+            case Colon => 33
+            case ColonColon => 34
+            case Semicolon => 35
+            case Eq => 36
+            case PlusEq => 37
+            case MinusEq => 38
+            case StarEq => 39
+            case StarStarEq => 40
+            case SlashEq => 41
+            case PercentEq => 42
+            case AmpAmpEq => 43
+            case PipePipeEq => 44
+            case AmpEq => 45
+            case PipeEq => 46
+            case CaretEq => 47
+            case LtLtEq => 48
+            case Arrow => 49
+            case LArrow => 50
+            case FatArrow => 51
+            case DotDot => 52
+            case DotDotEq => 53
+            case DotDotDot => 54
+            case Hash => 55
+            case At => 56
+            case AtBang => 57
+            case Question => 58
+            case Lt => 59
+            case Gt => 60
+            case LtEq => 61
+            case LtColon => 62
+            case EqEq => 63
+            case BangEq => 64
+            case Dollar => 65
+            case Backslash => 66
+            case GtGt => 67
+            case GtEq => 68
+            case GtGtEq => 69
+            case QuestionQuestion => 70
+            case ErrorToken => 71
+            case IntLit => 72
+            case FloatLit => 73
+            case RuneLit => 74
+            case ByteLit => 75
+            case RawStringLit => 76
+            case StringStart => 77
+            case StringContent => 78
+            case StringEnd => 79
+            case InterpolationStart => 80
+            case InterpolationEnd => 81
+            case Ident => 82
+            case DollarIdent => 83
+            case Underscore => 84
+            case Int8Kw => 85
+            case Int16Kw => 86
+            case Int32Kw => 87
+            case Int64Kw => 88
+            case IntNativeKw => 89
+            case UInt8Kw => 90
+            case UInt16Kw => 91
+            case UInt32Kw => 92
+            case UInt64Kw => 93
+            case UIntNativeKw => 94
+            case Float16Kw => 95
+            case Float32Kw => 96
+            case Float64Kw => 97
+            case RuneKw => 98
+            case BoolKw => 99
+            case NothingKw => 100
+            case UnitKw => 101
+            case StructKw => 102
+            case EnumKw => 103
+            case VArrayKw => 104
+            case ThisTypeKw => 105
+            case PackageKw => 106
+            case ImportKw => 107
+            case ClassKw => 108
+            case InterfaceKw => 109
+            case FuncKw => 110
+            case MacroKw => 111
+            case QuoteKw => 112
+            case LetKw => 113
+            case VarKw => 114
+            case ConstKw => 115
+            case TypeKw => 116
+            case InitKw => 117
+            case ThisKw => 118
+            case SuperKw => 119
+            case IfKw => 120
+            case ElseKw => 121
+            case CaseKw => 122
+            case TryKw => 123
+            case CatchKw => 124
+            case FinallyKw => 125
+            case ForKw => 126
+            case DoKw => 127
+            case WhileKw => 128
+            case ThrowKw => 129
+            case ReturnKw => 130
+            case ContinueKw => 131
+            case BreakKw => 132
+            case InKw => 133
+            case MatchKw => 134
+            case WhereKw => 135
+            case ExtendKw => 136
+            case WithKw => 137
+            case PropKw => 138
+            case StaticKw => 139
+            case PublicKw => 140
+            case PrivateKw => 141
+            case InternalKw => 142
+            case ProtectedKw => 143
+            case OverrideKw => 144
+            case RedefKw => 145
+            case AbstractKw => 146
+            case SealedKw => 147
+            case OpenKw => 148
+            case ForeignKw => 149
+            case InoutKw => 150
+            case MutKw => 151
+            case UnsafeKw => 152
+            case OperatorKw => 153
+            case SpawnKw => 154
+            case SynchronizedKw => 155
+            case MainKw => 156
+            case IsKw => 157
+            case AsKw => 158
+            case TrueKw => 159
+            case FalseKw => 160
+            case CommonKw => 161
+            case SpecificKw => 162
+            case ExclaveKw => 163
+            case DemodeKw => 164
+            case FeaturesKw => 165
+            case ErrorNode => 166
+            case TokenTree => 167
+            case SourceFile => 168
+            case ExprFile => 169
+            case StmtsFile => 170
+            case FeaturesDirective => 171
+            case PackageHeader => 172
+            case ImportDecl => 173
+            case ImportTree => 174
+            case ImportTreeList => 175
+            case ImportAlias => 176
+            case Name => 177
+            case NameRef => 178
+            case Annotation => 179
+            case AnnotationArgList => 180
+            case Modifiers => 181
+            case FuncDecl => 182
+            case MainDecl => 183
+            case MacroDecl => 184
+            case ClassDecl => 185
+            case InterfaceDecl => 186
+            case StructDecl => 187
+            case EnumDecl => 188
+            case ExtendDecl => 189
+            case TypeAliasDecl => 190
+            case VarDecl => 191
+            case PropDecl => 192
+            case InitDecl => 193
+            case FinalizerDecl => 194
+            case PrimaryInitDecl => 195
+            case EnumCtor => 196
+            case ForeignBlock => 197
+            case MacroExpandDecl => 198
+            case DeclBody => 199
+            case EnumBody => 200
+            case PropBody => 201
+            case PropAccessor => 202
+            case TypeParamList => 203
+            case TypeParam => 204
+            case WhereClause => 205
+            case GenericConstraint => 206
+            case TypeBoundList => 207
+            case ParamList => 208
+            case ThisParam => 209
+            case Param => 210
+            case RetType => 211
+            case Block => 212
+            case ModalType => 213
+            case TypeMode => 214
+            case PathType => 215
+            case PathSegment => 216
+            case PrimType => 217
+            case TupleType => 218
+            case NamedType => 219
+            case ParenType => 220
+            case FuncType => 221
+            case OptionType => 222
+            case ThisType => 223
+            case VArrayType => 224
+            case TypeArgList => 225
+            case WildcardPat => 226
+            case LiteralPat => 227
+            case BindPat => 228
+            case TypePat => 229
+            case TuplePat => 230
+            case EnumPat => 231
+            case CatchPat => 232
+            case Literal => 233
+            case StringLit => 234
+            case Interpolation => 235
+            case RefExpr => 236
+            case MemberAccessExpr => 237
+            case CallExpr => 238
+            case ArgList => 239
+            case Arg => 240
+            case TrailingLambdaExpr => 241
+            case IndexExpr => 242
+            case OptionalExpr => 243
+            case UnaryExpr => 244
+            case BinExpr => 245
+            case IsExpr => 246
+            case AsExpr => 247
+            case RangeExpr => 248
+            case PostfixExpr => 249
+            case ParenExpr => 250
+            case TupleExpr => 251
+            case ArrayExpr => 252
+            case UnitExpr => 253
+            case IfExpr => 254
+            case LetExpr => 255
+            case MatchExpr => 256
+            case MatchBody => 257
+            case MatchCase => 258
+            case Guard => 259
+            case TryExpr => 260
+            case ResourceList => 261
+            case ResourceDecl => 262
+            case CatchClause => 263
+            case FinallyClause => 264
+            case ForInExpr => 265
+            case WhileExpr => 266
+            case DoWhileExpr => 267
+            case ThrowExpr => 268
+            case ReturnExpr => 269
+            case BreakExpr => 270
+            case ContinueExpr => 271
+            case SpawnExpr => 272
+            case SynchronizedExpr => 273
+            case ExclaveExpr => 274
+            case UnsafeExpr => 275
+            case LambdaExpr => 276
+            case LambdaParamList => 277
+            case LambdaParam => 278
+            case ThisExpr => 279
+            case SuperExpr => 280
+            case WildcardExpr => 281
+            case TypeConvExpr => 282
+            case PrimTypeExpr => 283
+            case VArrayExpr => 284
+            case QuoteExpr => 285
+            case QuoteInterpolation => 286
+            case MacroExpandExpr => 287
+            case MacroAttr => 288
+            case DataArg => 289
+            case TypesArg => 290
+            case MacroArgs => 291
         }
     }
 
@@ -744,6 +761,7 @@ public enum SyntaxKind <: Equatable<SyntaxKind> & Hashable {
             case LineComment => "LineComment"
             case BlockComment => "BlockComment"
             case Eof => "Eof"
+            case LocalModeName => "LocalModeName"
             case BuiltinAnnotationName => "BuiltinAnnotationName"
             case Dot => "Dot"
             case Comma => "Comma"
@@ -901,6 +919,8 @@ public enum SyntaxKind <: Equatable<SyntaxKind> & Hashable {
             case FalseKw => "FalseKw"
             case CommonKw => "CommonKw"
             case SpecificKw => "SpecificKw"
+            case ExclaveKw => "ExclaveKw"
+            case DemodeKw => "DemodeKw"
             case FeaturesKw => "FeaturesKw"
             case ErrorNode => "ErrorNode"
             case TokenTree => "TokenTree"
@@ -945,9 +965,12 @@ public enum SyntaxKind <: Equatable<SyntaxKind> & Hashable {
             case GenericConstraint => "GenericConstraint"
             case TypeBoundList => "TypeBoundList"
             case ParamList => "ParamList"
+            case ThisParam => "ThisParam"
             case Param => "Param"
             case RetType => "RetType"
             case Block => "Block"
+            case ModalType => "ModalType"
+            case TypeMode => "TypeMode"
             case PathType => "PathType"
             case PathSegment => "PathSegment"
             case PrimType => "PrimType"
@@ -1007,6 +1030,7 @@ public enum SyntaxKind <: Equatable<SyntaxKind> & Hashable {
             case ContinueExpr => "ContinueExpr"
             case SpawnExpr => "SpawnExpr"
             case SynchronizedExpr => "SynchronizedExpr"
+            case ExclaveExpr => "ExclaveExpr"
             case UnsafeExpr => "UnsafeExpr"
             case LambdaExpr => "LambdaExpr"
             case LambdaParamList => "LambdaParamList"
@@ -1120,6 +1144,8 @@ public enum SyntaxKind <: Equatable<SyntaxKind> & Hashable {
                 FalseKw |
                 CommonKw |
                 SpecificKw |
+                ExclaveKw |
+                DemodeKw |
                 FeaturesKw => true
             case _ => false
         }
@@ -1141,6 +1167,8 @@ public enum SyntaxKind <: Equatable<SyntaxKind> & Hashable {
                 OpenKw |
                 CommonKw |
                 SpecificKw |
+                ExclaveKw |
+                DemodeKw |
                 FeaturesKw => true
             case _ => false
         }
@@ -1369,6 +1397,8 @@ public enum SyntaxKind <: Equatable<SyntaxKind> & Hashable {
             case FalseKw => "false"
             case CommonKw => "common"
             case SpecificKw => "specific"
+            case ExclaveKw => "exclave"
+            case DemodeKw => "demode"
             case FeaturesKw => "features"
             case _ => None
         }

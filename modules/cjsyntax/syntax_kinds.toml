@@ -22,6 +22,7 @@ trivia = [
 # Kinds the lexer and the parser use, but a tree never holds.
 special = [
     { name = "Eof", doc = "what the parser reads past the end; never in a tree" },
+    { name = "LocalModeName", doc = "the contextual kind of the identifier local in a mode specifier" },
     { name = "BuiltinAnnotationName", doc = "the contextual kind of an `Ident` naming a builtin annotation; never in a tree" },
 ]
 
@@ -198,6 +199,8 @@ keywords = [
     { name = "FalseKw", text = "false" },
     { name = "CommonKw", text = "common", contextual = true },
     { name = "SpecificKw", text = "specific", contextual = true },
+    { name = "ExclaveKw", text = "exclave", contextual = true },
+    { name = "DemodeKw", text = "demode", contextual = true },
     { name = "FeaturesKw", text = "features", contextual = true },
 ]
 

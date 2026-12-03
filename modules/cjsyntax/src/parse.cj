@@ -124,6 +124,7 @@ func contextualKind(kind: SyntaxKind, text: String): ?SyntaxKind {
         return None
     }
     match (text) {
+        case "local" => LocalModeName
         case "JavaMirror" |
             "JavaImpl" |
             "JavaHasDefault" |
@@ -249,7 +250,9 @@ let MODIFIERS = TokenSet<SyntaxKind>(
         OperatorKw,
         ConstKw,
         CommonKw,
-        SpecificKw
+        SpecificKw,
+        ExclaveKw,
+        DemodeKw
     ]
 )
 

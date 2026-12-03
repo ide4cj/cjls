@@ -11,39 +11,58 @@ let TYPE_RECOVERY = TokenSet<SyntaxKind>(
  * A type; the kind of its node, `ErrorNode` if there is none.
  */
 func typ(p: P): SyntaxKind {
-    if (p.at(Question)) {
-        let m = p.start()
-        p.bump(Question)
-        typ(p)
-        m.complete(p, OptionType)
-        return OptionType
+    let base = prefixType(p) ?? return ErrorNode
+    if (atTypeMode(p)) {
+        let m = base.precede(p)
+        typeMode(p)
+        m.complete(p, ModalType)
+        return ModalType
     }
+    base.kind
+}
+
+// A mode on `?T @local!` qualifies the whole option.
+func prefixType(p: P): ?CompletedMarker<SyntaxKind> {
     match (p.current()) {
+        case Question =>
+            let m = p.start()
+            p.bump(Question)
+            prefixType(p)
+            m.complete(p, OptionType)
         case _ where atName(p, 0) => pathType(p)
         case LParen => parenType(p)
-        case ThisTypeKw =>
-            let m = p.start()
-            p.bump(ThisTypeKw)
-            m.complete(p, ThisType)
-            ThisType
-        case VArrayKw =>
-            varrayType(p)
-            VArrayType
-        case _ where p.atAny(PRIM_TYPES) =>
-            let m = p.start()
-            p.bumpAny()
-            m.complete(p, PrimType)
-            PrimType
+        case ThisTypeKw => single(p, ThisType)
+        case VArrayKw => varrayType(p)
+        case _ where p.atAny(PRIM_TYPES) => single(p, PrimType)
         case _ =>
             p.errRecover("expected a type", TYPE_RECOVERY)
-            ErrorNode
+            None
     }
+}
+
+/** Only an adjacent mode specifier distinguishes a suffix from the next declaration's macro. */
+func atTypeMode(p: P): Bool {
+    p.at(At) && p.isJoint(1) &&
+        ((p.nthContextual(1) == Some(LocalModeName) && p.nthAtAny(2, [Bang, Question])) ||
+            (p.nthAt(1, Tilde) && p.nthContextual(2) == Some(LocalModeName)))
+}
+
+func typeMode(p: P): Unit {
+    let m = p.start()
+    p.bump(At)
+    if (p.eat(Tilde)) {
+        p.bump(Ident)
+    } else {
+        p.bump(Ident)
+        p.bumpAny()
+    }
+    m.complete(p, TypeMode)
 }
 
 /**
  * `a.b.C<T>`: dotted segments, each maybe with type arguments.
  */
-func pathType(p: P): SyntaxKind {
+func pathType(p: P): CompletedMarker<SyntaxKind> {
     let m = p.start()
     pathSegment(p, None)
     while (p.at(Dot) && atName(p, 1)) {
@@ -51,7 +70,6 @@ func pathType(p: P): SyntaxKind {
         pathSegment(p, None)
     }
     m.complete(p, PathType)
-    PathType
 }
 
 /**
@@ -72,7 +90,7 @@ func pathSegment(p: P, restrictions: ?Restrictions): Unit {
 /**
  * `(A, B)`, `(a: A, b: B)`, `(A)`, `(A, B) -> C`, `() -> C`.
  */
-func parenType(p: P): SyntaxKind {
+func parenType(p: P): CompletedMarker<SyntaxKind> {
     let m = p.start()
     p.bump(LParen)
     var count = 0
@@ -105,13 +123,12 @@ func parenType(p: P): SyntaxKind {
             FuncType
         }
     m.complete(p, kind)
-    kind
 }
 
 /**
  * `VArray<T, $N>`.
  */
-func varrayType(p: P): Unit {
+func varrayType(p: P): CompletedMarker<SyntaxKind> {
     let m = p.start()
     p.bump(VArrayKw)
     if (p.expect(Lt)) {

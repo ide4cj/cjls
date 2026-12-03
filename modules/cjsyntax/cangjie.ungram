@@ -63,7 +63,7 @@ AnnotationArgList =
 
 Modifiers =
   ( 'static' | 'public' | 'private' | 'internal' | 'protected' | 'override' | 'redef' | 'abstract' | 'sealed'
-  | 'open' | 'foreign' | 'inout' | 'mut' | 'unsafe' | 'operator' | 'const' | 'common' | 'specific' )*
+  | 'open' | 'foreign' | 'inout' | 'mut' | 'unsafe' | 'operator' | 'const' | 'common' | 'specific' | 'exclave' | 'demode' )*
 
 Decl =
   FuncDecl
@@ -171,7 +171,10 @@ TypeBoundList =
   '<:' Type ('&' Type)*
 
 ParamList =
-  '(' ((Param | MacroExpandDecl) (',' (Param | MacroExpandDecl))* ','?)? ')'
+  '(' (receiver:ThisParam (',' (Param | MacroExpandDecl))* ','? | (Param | MacroExpandDecl) (',' (Param | MacroExpandDecl))* ','?)? ')'
+
+ThisParam =
+  'this' mode:TypeMode?
 
 Param =
   Annotation* Modifiers? ('let' | 'var')?
@@ -196,6 +199,13 @@ Type =
 | OptionType
 | ThisType
 | VArrayType
+| ModalType
+
+ModalType =
+  ty:Type mode:TypeMode
+
+TypeMode =
+  '@' ('~' 'Ident' | 'Ident' ('!' | '?'))
 
 PathType =
   PathSegment ('.' PathSegment)*
@@ -299,6 +309,7 @@ Expr =
 | SpawnExpr
 | SynchronizedExpr
 | UnsafeExpr
+| ExclaveExpr
 | LambdaExpr
 | ThisExpr
 | SuperExpr
@@ -326,7 +337,7 @@ MemberAccessExpr =
   receiver:Expr '.' NameRef TypeArgList?
 
 CallExpr =
-  callee:Expr ArgList
+  callee:Expr ArgList mode:TypeMode?
 
 ArgList =
   '(' (Arg (',' Arg)* ','?)? ')'
@@ -443,6 +454,9 @@ SpawnExpr =
 
 SynchronizedExpr =
   'synchronized' '(' Expr ')' Block
+
+ExclaveExpr =
+  'exclave' Block
 
 UnsafeExpr =
   'unsafe' Block

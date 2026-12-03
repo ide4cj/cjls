@@ -229,6 +229,7 @@ func postfix(
             case LParen =>
                 let m = lhs.precede(p)
                 argList(p, LParen, RParen, ArgList)
+                if (!p.newlineBefore() && atTypeMode(p)) { typeMode(p) }
                 lhs = m.complete(p, CallExpr)
             case LBrace =>
                 let m = lhs.precede(p)
@@ -340,6 +341,11 @@ func atom(p: P, r: Restrictions): ?CompletedMarker<SyntaxKind> {
             p.bump(UnsafeKw)
             block(p)
             m.complete(p, UnsafeExpr)
+        case ExclaveKw where p.nthAt(1, LBrace) =>
+            let m = p.start()
+            p.bump(ExclaveKw)
+            block(p)
+            m.complete(p, ExclaveExpr)
         case SpawnKw => spawnExpr(p)
         case SynchronizedKw => synchronizedExpr(p)
         case StringStart => stringLit(p)
