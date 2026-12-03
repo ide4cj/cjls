@@ -443,6 +443,7 @@ private func activeItems(items: Array<Item>, cfg: Cfg): Array<Item> {
                     activeItems(item.members, cfg),
                     condition: item.condition,
                     paramMacros: item.paramMacros,
+                    localApi: item.localApi,
                     isC: item.isC
                 )
             } else {

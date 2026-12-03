@@ -11,8 +11,12 @@ import cjsyntax.ast.{
     ImportTree,
     Modifiers,
     NameRef,
+    ParamList,
     Pattern,
+    RetType,
     SourceFile as SourceFileNode,
+    Type,
+    TypeMode,
     VarDecl
 }
 import ginkgo.{SyntaxElement, SyntaxNodePtr}
@@ -283,6 +287,7 @@ private func lowerItems(decls: Iterator<Decl>, ids: ItemIdMap): Array<Item> {
                 lowerItems(item.members(), ids),
                 condition: conditionOf(outermost),
                 paramMacros: paramMacros,
+                localApi: sourceLocalApi(item.decl),
                 isC: item
                     .decl
                     .annotations()
@@ -298,6 +303,77 @@ private func lowerItems(decls: Iterator<Decl>, ids: ItemIdMap): Array<Item> {
                         }
             )
         }
+}
+
+/**
+ * Availability to an ordinary caller depends on the signature alone. In particular a mode
+ * inside a default argument or function body does not change the declaration's overload set.
+ */
+private func sourceLocalApi(decl: Decl): LocalApi {
+    match (decl) {
+        case Decl.AsFuncDecl(fn) => functionLocalApi(fn.paramLists(), fn.retType())
+        case Decl.AsInitDecl(init_) => functionLocalApi(init_.paramLists(), init_.retType())
+        case Decl.AsPrimaryInitDecl(init_) => functionLocalApi(init_.paramLists(), init_.retType())
+        case Decl.AsPropDecl(prop_) => valueLocalApi(prop_.ty())
+        case Decl.AsVarDecl(var_) => valueLocalApi(var_.ty())
+        case _ => OrdinaryApi
+    }
+}
+
+private func functionLocalApi(lists: Iterator<ParamList>, result: ?RetType): LocalApi {
+    if (result.flatMap { ret => ret.ty() }.map { ty => hasLocalMode(ty.syntax) } ?? false) {
+        return RequiresLocalMode
+    }
+    var receiver = OrdinaryApi
+    for (list in lists) {
+        if (let Some(mode) <- list.receiver().flatMap { param => param.mode() }) {
+            receiver = receiverLocalApi(mode)
+        }
+        if (
+            list.params().any { param => param.ty().map { ty => hasLocalMode(ty.syntax) } ?? false }
+        ) {
+            return RequiresLocalMode
+        }
+    }
+    receiver
+}
+
+private func receiverLocalApi(mode: TypeMode): LocalApi {
+    if (mode.bangToken().isSome()) {
+        return RequiresLocalMode
+    }
+    if (mode.questionToken().isSome()) {
+        return MaybeLocalReceiver
+    }
+    OrdinaryApi
+}
+
+private func hasLocalMode(ty: CjSyntaxNode): Bool {
+    ty
+        .descendants()
+        .any {
+            node =>
+            TypeMode.cast(node).map { mode => receiverLocalApi(mode) != OrdinaryApi } ?? false
+        }
+}
+
+private func valueLocalApi(ty: ?Type): LocalApi {
+    let value = ty ?? return OrdinaryApi
+    // A maybe-local property may be read. Invoking a function value whose signature requires
+    // local mode is gated independently of the mode of the property or variable itself.
+    if (
+        value
+            .syntax
+            .descendants()
+            .any { node => node.kind == SyntaxKind.FuncType && hasLocalMode(node) }
+    ) {
+        return RequiresLocalMode
+    }
+    match (value) {
+        case Type.AsModalType(modal) =>
+            modal.mode().map { mode => receiverLocalApi(mode) } ?? OrdinaryApi
+        case _ => OrdinaryApi
+    }
 }
 
 /**

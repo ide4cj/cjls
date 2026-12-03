@@ -34,6 +34,29 @@ func idsOf(text: String): Array<ItemId> {
 @Test
 class ItemTreeTest {
     @TestCase
+    func localApiDependsOnReceiverAndSignatureModes() {
+        let tree = treeOf(
+            #"
+            class C {
+                func plain(this @~local) { let x: String @local! = "" }
+                func half(this @local?) {}
+                func full(this @local!) {}
+                func callback(f: (String @local?) -> Unit) {}
+                func make(): String @local! { exclave { "" } }
+                prop halfProp: String @local? { get() { "" } }
+                prop fullProp: String @local! { get() { "" } }
+                prop fn: (String @local!) -> String { get() { { x => x } } }
+            }
+        "#
+        )
+        let actual = tree.items[0].members.map { item => item.localApi }
+        @Expect(actual, [
+            OrdinaryApi, MaybeLocalReceiver, RequiresLocalMode, RequiresLocalMode,
+            RequiresLocalMode, MaybeLocalReceiver, RequiresLocalMode, RequiresLocalMode
+        ])
+    }
+
+    @TestCase
     func theCAnnotationIsKeptApartFromWorkspaceMacros() {
         // act
         let tree = treeOf(
