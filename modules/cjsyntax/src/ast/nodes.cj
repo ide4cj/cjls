@@ -1626,6 +1626,10 @@ public struct FuncDecl <:
         astChild<SyntaxKind, Modifiers>(node)
     }
 
+    public func mode(): ?TypeMode {
+        astChild<SyntaxKind, TypeMode>(node)
+    }
+
     public func funcToken(): ?SyntaxToken<SyntaxKind> {
         astToken(node, SyntaxKind.FuncKw)
     }

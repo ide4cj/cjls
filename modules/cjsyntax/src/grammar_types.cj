@@ -43,8 +43,10 @@ func prefixType(p: P): ?CompletedMarker<SyntaxKind> {
 /** Only an adjacent mode specifier distinguishes a suffix from the next declaration's macro. */
 func atTypeMode(p: P): Bool {
     p.at(At) && p.isJoint(1) &&
-        ((p.nthContextual(1) == Some(LocalModeName) && p.nthAtAny(2, [Bang, Question])) ||
-            (p.nthAt(1, Tilde) && p.nthContextual(2) == Some(LocalModeName)))
+        (
+            (p.nthContextual(1) == Some(LocalModeName) && p.nthAtAny(2, [Bang, Question])) ||
+                (p.nthAt(1, Tilde) && p.nthContextual(2) == Some(LocalModeName))
+        )
 }
 
 func typeMode(p: P): Unit {

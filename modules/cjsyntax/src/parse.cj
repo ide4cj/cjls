@@ -54,7 +54,7 @@ func parseWithGrammar(
     grammar: (P) -> Unit,
     root!: SyntaxKind = SourceFile
 ): Parse<SyntaxKind> {
-    let lexed = tokenize(text)
+    let lexed = tokenizeForParse(text)
     let p = Parser<SyntaxKind>(inputOf(lexed), Eof, ErrorNode)
     withPropertyAccessorErrors(parseWith(lexed, p, CangjieTrivia(), root, grammar))
 }
@@ -302,6 +302,14 @@ func atContextualKeywordAsName(p: P): Bool {
 }
 
 func atModifier(p: P): Bool {
+    if (p.at(ExclaveKw) || p.at(DemodeKw)) {
+        // With local mode disabled both words are valid identifiers, including at a statement boundary.
+        var n = 1
+        while (p.nthAtAny(n, MODIFIERS)) {
+            n++
+        }
+        return p.nthAtAny(n, [FuncKw, InitKw, VarKw, LetKw, PropKw])
+    }
     p.atAny(MODIFIERS) && !atContextualKeywordAsName(p)
 }
 
@@ -313,7 +321,9 @@ func atBuiltinAnnotation(p: P): Bool {
  * `@Name` or `@!Name` for a macro: not a builtin annotation.
  */
 func atMacroCall(p: P): Bool {
-    (p.at(At) || p.at(AtBang)) && atName(p, 1) && p.nthContextual(1) != Some(BuiltinAnnotationName)
+    (p.at(At) || p.at(AtBang)) && atName(p, 1) &&
+        p.nthContextual(1) != Some(BuiltinAnnotationName) &&
+        !atTypeMode(p)
 }
 
 /**

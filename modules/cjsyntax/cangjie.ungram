@@ -85,7 +85,7 @@ Decl =
 | MacroExpandDecl
 
 FuncDecl =
-  Annotation* Modifiers? 'func' Name TypeParamList? ParamList* RetType? WhereClause? Block?
+  Annotation* Modifiers? mode:TypeMode? 'func' Name TypeParamList? ParamList* RetType? WhereClause? Block?
 
 MainDecl =
   Annotation* Modifiers? 'main' TypeParamList? ParamList* RetType? WhereClause? Block?

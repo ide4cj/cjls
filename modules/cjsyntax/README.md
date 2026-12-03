@@ -19,6 +19,10 @@ Important ambiguities live in the source and regression tests:
   operators. Type arguments are speculative: failed parses rewind, and a
   comma-separated expression context applies the compiler's follower rule so
   `f(a < b, c > d)` remains two comparisons.
+- A type suffix `@local!`, `@local?` or `@~local` wraps the complete type,
+  including an optional prefix. An explicit `this` receiver is separate from
+  the ordinary parameters. The compiler's macro lexer keeps a joint `!=`
+  token, while the parser splits it in a compact declaration like `T @local!=v`.
 - Contextual keywords become identifiers where names are allowed. Builtin
   annotation names distinguish annotations from macro calls. String
   interpolations are lexed in pieces so their contents parse as code.

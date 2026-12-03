@@ -4,7 +4,7 @@ import ginkgo.*
 import ginkgo.parsing.*
 
 let REPARSER = Reparser<SyntaxKind>(
-    tokenize,
+    tokenizeForParse,
     inputOf,
     CangjieTrivia(),
     Eof,

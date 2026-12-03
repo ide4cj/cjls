@@ -229,7 +229,9 @@ func postfix(
             case LParen =>
                 let m = lhs.precede(p)
                 argList(p, LParen, RParen, ArgList)
-                if (!p.newlineBefore() && atTypeMode(p)) { typeMode(p) }
+                if (!p.newlineBefore() && atTypeMode(p)) {
+                    typeMode(p)
+                }
                 lhs = m.complete(p, CallExpr)
             case LBrace =>
                 let m = lhs.precede(p)

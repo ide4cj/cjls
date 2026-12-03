@@ -266,6 +266,9 @@ func checkPreamble(p: P, preamble: Preamble, kind: SyntaxKind): Unit {
 }
 
 func atDeclStart(p: P): Bool {
+    if (atTypeMode(p)) {
+        return p.nthAt(3, FuncKw)
+    }
     if (atBuiltinAnnotation(p)) {
         return !p.nthAt(2, LBrace)
     }
@@ -343,6 +346,7 @@ func afterBrackets(p: P, n: Int64): Int64 {
  */
 func declKind(p: P, scope: Scope, mods: ModifierInfo): ?SyntaxKind {
     match (p.current()) {
+        case At where scope == InBlock && atTypeMode(p) && p.nthAt(3, FuncKw) => FuncDecl
         case FuncKw => FuncDecl
         case MainKw => MainDecl
         case MacroKw where p.nthAt(1, PackageKw) => PackageHeader
@@ -440,6 +444,9 @@ func modifiers(p: P): ModifierInfo {
 }
 
 func funcDecl(p: P, m: Marker, ctx: DeclContext): Unit {
+    if (atTypeMode(p)) {
+        typeMode(p)
+    }
     p.bump(FuncKw)
     funcName(p, ctx.mods.isOperator)
     functionRest(p, ctx.bodyOptional())
@@ -524,7 +531,9 @@ func paramList(p: P, typed: Bool): Unit {
     if (typed && p.at(ThisKw)) {
         let receiver = p.start()
         p.bump(ThisKw)
-        if (atTypeMode(p)) { typeMode(p) }
+        if (atTypeMode(p)) {
+            typeMode(p)
+        }
         receiver.complete(p, ThisParam)
         if (!p.eat(Comma)) {
             p.expect(RParen)
