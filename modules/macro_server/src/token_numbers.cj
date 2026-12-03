@@ -207,6 +207,11 @@ public class TokenNumbers {
         for (i in 0..names.size) {
             numbers.add(names[i], UInt8(i))
         }
+        // A pre-modal SDK lexes these contextual keywords as ordinary identifiers.
+        if (let Some(ident) <- numbers.get("IDENTIFIER")) {
+            numbers.addIfAbsent("EXCLAVE", ident)
+            numbers.addIfAbsent("DEMODE", ident)
+        }
         for ((kind, other) in sentAs) {
             if (let Some(number) <- numbers.get(other)) {
                 numbers.add(kind, number)
@@ -282,15 +287,6 @@ public class TokenNumbers {
             return TokenNumbers(KINDS)
         }
         None
-    }
-
-    /** std.ast lexes these words as dedicated tokens on SDKs that define them. */
-    func identifierNumber(word: String): UInt8 {
-        match (word) {
-            case "exclave" => numbers.get("EXCLAVE") ?? numberOf("IDENTIFIER")
-            case "demode" => numbers.get("DEMODE") ?? numberOf("IDENTIFIER")
-            case _ => numberOf("IDENTIFIER")
-        }
     }
 
     /**

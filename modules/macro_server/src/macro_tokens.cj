@@ -151,7 +151,9 @@ let SIMPLE_KINDS: Array<(SyntaxKind, String)> =
         (AsKw, "AS"),
         (CommonKw, "COMMON"),
         (SpecificKw, "SPECIFIC"),
-        (FeaturesKw, "FEATURES")
+        (FeaturesKw, "FEATURES"),
+        (ExclaveKw, "EXCLAVE"),
+        (DemodeKw, "DEMODE")
     ]
 
 let SIMPLE_KIND_NAMES: HashMap<SyntaxKind, String> = HashMap<SyntaxKind, String>(SIMPLE_KINDS)
@@ -428,17 +430,10 @@ class MacroTokenWriter {
         valueEnd!: Int64 = end,
         delimiterNum!: UInt32 = 1
     ): Unit {
-        let value = text[valueStart..valueEnd]
-        let kind =
-            if (name == "IDENTIFIER") {
-                numbers.identifierNumber(value)
-            } else {
-                numbers.numberOf(name)
-            }
         out.add(
             TokenData(
-                kind: kind,
-                value: value,
+                kind: numbers.numberOf(name),
+                value: text[valueStart..valueEnd],
                 begin: position(start),
                 end: endPosition(start, end),
                 delimiterNum: delimiterNum

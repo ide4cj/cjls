@@ -131,8 +131,8 @@ class TokenNumbersTest {
     @TestCase[version in ["1.2.0", "1.3.0-alpha.20261109001016"]]
     func earlierSdksSendModalWordsAsIdentifiers(version: String) {
         let numbers = TokenNumbers.builtin(version).getOrThrow()
-        for (word in ["exclave", "demode"]) {
-            @Expect(numbers.identifierNumber(word), numbers.numberOf("IDENTIFIER"))
+        for (kind in ["EXCLAVE", "DEMODE"]) {
+            @Expect(numbers.numberOf(kind), numbers.numberOf("IDENTIFIER"))
         }
         @Expect(numbers.names.size, 165)
     }

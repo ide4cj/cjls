@@ -373,6 +373,7 @@ class SignatureLowering {
                     )
                 case Type.AsPrimType(it) => TypeRef.PrimRef(it.keyword()?.text() ?? "")
                 case Type.AsTupleType(it) => TypeRef.TupleRef(elements(it.syntax, None))
+                case Type.AsModalType(it) => return lower(it.ty())
                 case Type.AsParenType(it) =>
                     return lower(it.ty() ?? it.namedType().flatMap { named => named.ty() })
                 case Type.AsFuncType(it) =>
