@@ -135,7 +135,7 @@ func checkItemRedeclarations(
                 let property = PropertyOverload(
                     DefId(db, file, item.id),
                     name,
-                    outerMode(propTy),
+                    propTy,
                     item.has(Modifier.Static)
                 )
                 properties[text] = (properties.get(text) ?? []).concat([property])

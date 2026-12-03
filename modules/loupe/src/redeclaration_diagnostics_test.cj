@@ -131,6 +131,18 @@ class RedeclarationDiagnosticsTest {
     }
 
     @TestCase
+    func disabledParametersContributeNoModeToTheSignature(): Unit {
+        checkDiagnostics(
+            #"
+            //- /main.cj cfg=os:Linux
+            func f(@When[os == "Windows"] ignored: Int64 @local!, x: Int32) {}
+            func f(x: Int32) {}
+            //   ^ error: function 'f' has overload conflicts
+            "#
+        )
+    }
+
+    @TestCase
     func callbackModesKeepTheirParameterPositionsAndAliasSubstitutions(): Unit {
         checkDiagnostics(
             #"
@@ -159,6 +171,9 @@ class RedeclarationDiagnosticsTest {
                 static prop count: Int64 { get() { 1 } }
             //              ^^^^^ error: static property cannot be overloaded
                 prop count: Int64 @local? { get() { 2 } }
+                prop callback: ((String @local?) -> Unit) { get() { {_ => } } }
+                prop callback: ((String @local!) -> Unit) @local? { get() { {_ => } } }
+            //       ^^^^^^^^ error: overloaded instance property must be of the same data type
             }
             "#
         )

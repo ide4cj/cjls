@@ -253,6 +253,12 @@ An alias on a cycle of aliases is found by a search of the aliases each names be
 expanded, and expands none of its cycle: `signatureTypes` itself never cycles, its fallback
 (A14) only for a cycle the search would miss (D54).
 
+Overload-conflict checks compare the data types and local modes of the receiver and
+each parameter. A callback parameter includes its own parameter and result modes,
+including those introduced by a source type alias. The enclosing function's
+result mode does not distinguish overloads. Same-name instance properties may
+overload on mode when their data types agree. Static properties cannot overload.
+
 ### A25: Local body inference
 
 Inference (`inferBody`) reads another declaration's body only for a type its signature does not

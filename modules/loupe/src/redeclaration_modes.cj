@@ -39,14 +39,6 @@ func modeMarker(mode: ?TypeMode): ?SyntaxKind {
     None
 }
 
-func outerMode(ty: Type): ?SyntaxKind {
-    match (ty) {
-        case Type.AsModalType(it) => modeMarker(it.mode())
-        case Type.AsParenType(it) => it.ty().flatMap { one => outerMode(one) }
-        case _ => None
-    }
-}
-
 @CalcaTracked
 func overloadModes(db: AnalysisDatabase, def: DefId): Array<OverloadTypeMode> {
     let node = itemNodeOf(db, def) ?? return []
@@ -58,13 +50,21 @@ func overloadModesOf(
     def: DefId,
     node: CjSyntaxNode
 ): Array<OverloadTypeMode> {
+    let active =
+        match (def.file(db)) {
+            case Source(file) => ActiveFilter.of(db, file)
+            case _ => ALL_ACTIVE
+        }
     let modes = ArrayList<OverloadTypeMode>()
     for (child in node.children()) {
         let list = ParamList.cast(child) ?? continue
         modes.add(
             OverloadTypeMode(qualifier: modeMarker(list.receiver().flatMap { it => it.mode() }))
         )
-        for (param in list.params()) {
+        for (
+            param in list.writtenParams() where active.isActive(param.syntax) &&
+                param.dotDotDotToken().isNone()
+        ) {
             modes.add(
                 param.ty().map { ty => typeModes(db, def, ty, [], HashSet()) } ?? OverloadTypeMode()
             )
@@ -138,7 +138,7 @@ func pathModes(
 }
 
 struct PropertyOverload {
-    PropertyOverload(let id: DefId, let name: Name, let mode: ?SyntaxKind, let isStatic: Bool) {}
+    PropertyOverload(let id: DefId, let name: Name, let ty: Type, let isStatic: Bool) {}
 }
 
 /** cjc's CheckPropRedefinition shares one data type across the group and keeps the first property of each mode. */
@@ -148,12 +148,15 @@ func checkPropertyOverloads(
     found: ArrayList<Diagnostic>
 ): Unit {
     let baseline = signatureTypes(db, group[0].id).ty
+    let firstMode = typeModes(db, group[0].id, group[0].ty, [], HashSet())
     let seen = ArrayList<?SyntaxKind>()
     for (property in group) {
         let data = signatureTypes(db, property.id).ty
+        let mode = typeModes(db, property.id, property.ty, [], HashSet())
         let range = property.name.syntax.textRange
         if (
-            let Some(a) <- baseline && let Some(b) <- data && a != b &&
+            let Some(a) <- baseline && let Some(b) <- data &&
+                (a != b || firstMode.children != mode.children) &&
                 declarationTypeKnown(db, a) &&
                 declarationTypeKnown(db, b)
         ) {
@@ -164,7 +167,7 @@ func checkPropertyOverloads(
                     "overloaded instance property must be of the same data type"
                 )
             )
-        } else if (seen.contains(property.mode)) {
+        } else if (seen.contains(mode.qualifier)) {
             found.add(
                 Diagnostic(
                     range,
@@ -173,7 +176,7 @@ func checkPropertyOverloads(
                 )
             )
         } else {
-            seen.add(property.mode)
+            seen.add(mode.qualifier)
             if (property.isStatic) {
                 found.add(Diagnostic(range, Severity.Error, "static property cannot be overloaded"))
             }
