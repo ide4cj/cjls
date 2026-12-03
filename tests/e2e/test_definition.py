@@ -9,14 +9,9 @@ from lsprotocol import types
 from pygls.uris import to_fs_path
 from pytest_lsp import LanguageClient
 
-from conftest import CLIENTS, REPO, capabilities, loaded
+from conftest import CLIENTS, STD_SOURCES, capabilities, loaded
 
-# an SDK for std's `.cjo`, passed as an editor passes it: the server's environment has none (CI's
-# CJLS_E2E_SDK, else the one of the shell); std's sources, as tests/corpora/fetch.py fetches them
 SDK = os.environ.get("CJLS_E2E_SDK") or os.environ.get("CANGJIE_HOME")
-CANGJIE_STD = pathlib.Path(os.environ.get("CJLS_TEST_STD_SOURCES") or
-                           REPO / ".corpora" / "cangjie_runtime" / "stdlib" / "libs" / "std")
-CANGJIE_SRC = CANGJIE_STD.parent
 
 SOURCE = """\
 class K {
@@ -95,7 +90,7 @@ async def test_a_name_goes_to_its_declarations(server: LanguageClient, tmp_path,
     await server.shutdown_session()
 
 
-@pytest.mark.skipif(SDK is None or not CANGJIE_STD.is_dir(),
+@pytest.mark.skipif(SDK is None or not STD_SOURCES.is_dir(),
                     reason="no SDK (CJLS_E2E_SDK), or no std's sources (tests/corpora/fetch.py)")
 @pytest.mark.parametrize("editor", CLIENTS)
 async def test_a_name_of_std_goes_to_its_source(server: LanguageClient, tmp_path, editor):
@@ -113,7 +108,7 @@ async def test_a_name_of_std_goes_to_its_source(server: LanguageClient, tmp_path
             workspace_folders=[types.WorkspaceFolder(uri=tmp_path.as_uri(), name="ws")],
             initialization_options={
                 "cangjieHome": pathlib.Path(SDK).resolve().as_uri(),
-                "cangjieSrc": CANGJIE_SRC.resolve().as_uri(),
+                "cangjieSrc": STD_SOURCES.parent.as_uri(),
             },
         )
     )
@@ -129,7 +124,7 @@ async def test_a_name_of_std_goes_to_its_source(server: LanguageClient, tmp_path
 
     # assert: std's `String`, at its name
     [(path, line, character)] = targets(answer)
-    assert path == CANGJIE_SRC.resolve() / "std" / "core" / "string.cj"
+    assert path == STD_SOURCES / "core" / "string.cj"
     written = path.read_text(encoding="utf-8").splitlines()[line]
     assert written.startswith("public struct String ")
     assert written[character:].startswith("String")
@@ -152,7 +147,7 @@ async def test_a_name_of_std_goes_to_its_source(server: LanguageClient, tmp_path
 
     # assert
     [(sibling, sibling_line, sibling_character)] = targets(second)
-    assert sibling == CANGJIE_SRC.resolve() / "std" / "core" / "collection.cj"
+    assert sibling == STD_SOURCES / "core" / "collection.cj"
     assert sibling.read_text(encoding="utf-8").splitlines()[sibling_line][sibling_character:].startswith("Collection")
 
     # act: browsing std must leave the project's binary type resolution intact.
