@@ -131,6 +131,7 @@ func describeDecl(kind: SyntaxKind): String {
 struct ModifierInfo {
     ModifierInfo(
         let isForeign!: Bool = false,
+        let isStatic!: Bool = false,
         let lastConst!: Bool = false,
         let isOperator!: Bool = false,
         /** `common` or `specific`: a multiplatform declaration, which may leave out its body. */
@@ -143,6 +144,16 @@ struct ModifierInfo {
  */
 struct DeclContext {
     DeclContext(let scope: Scope, let mods: ModifierInfo, let annotated: Bool) {}
+
+    func allowsReceiver(): Bool {
+        !mods.isStatic &&
+            (
+                scope == InClassBody || scope == InStructBody || scope == InInterfaceBody ||
+                    scope == InExtendBody ||
+                    scope == InEnumBody ||
+                    scope == InMacroInput
+            )
+    }
 
     /**
      * Whether a function or property here may leave out its body: in a class or an interface it is abstract, in
@@ -394,8 +405,8 @@ func parseDecl(p: P, m: Marker, ctx: DeclContext, kind: SyntaxKind): Unit {
             }
             varDecl(p, m)
         case PropDecl => propDecl(p, m, ctx)
-        case InitDecl => initDecl(p, m)
-        case FinalizerDecl => finalizerDecl(p, m)
+        case InitDecl => initDecl(p, m, ctx)
+        case FinalizerDecl => finalizerDecl(p, m, ctx)
         case PackageHeader => packageHeader(p, m)
         case ImportDecl => importDecl(p, m)
         case FeaturesDirective => featuresDirective(p, m)
@@ -423,11 +434,13 @@ func modifiers(p: P): ModifierInfo {
         return ModifierInfo()
     }
     let m = p.start()
+    var isStatic = false
     var isForeign = false
     var lastConst = false
     var isOperator = false
     var isPlatform = false
     while (atModifier(p)) {
+        isStatic = isStatic || p.at(StaticKw)
         isForeign = isForeign || p.at(ForeignKw)
         isOperator = isOperator || p.at(OperatorKw)
         isPlatform = isPlatform || p.at(CommonKw) || p.at(SpecificKw)
@@ -437,6 +450,7 @@ func modifiers(p: P): ModifierInfo {
     m.complete(p, Modifiers)
     ModifierInfo(
         isForeign: isForeign,
+        isStatic: isStatic,
         lastConst: lastConst,
         isOperator: isOperator,
         isPlatform: isPlatform
@@ -449,7 +463,7 @@ func funcDecl(p: P, m: Marker, ctx: DeclContext): Unit {
     }
     p.bump(FuncKw)
     funcName(p, ctx.mods.isOperator)
-    functionRest(p, ctx.bodyOptional())
+    functionRest(p, ctx.bodyOptional(), receiver: ctx.allowsReceiver())
     m.complete(p, FuncDecl)
 }
 
@@ -512,29 +526,32 @@ func funcName(p: P, isOperator: Bool): Unit {
     m.complete(p, Name)
 }
 
-func paramLists(p: P): Unit {
+func paramLists(p: P, receiver: Bool): Unit {
     if (!p.at(LParen)) {
         p.error("expected '('")
         return
     }
     while (p.at(LParen)) {
-        paramList(p, true)
+        paramList(p, true, receiver: receiver)
     }
 }
 
 /**
  * `(params)`; a setter's `(v)` alone takes no type.
  */
-func paramList(p: P, typed: Bool): Unit {
+func paramList(p: P, typed: Bool, receiver!: Bool = false): Unit {
     let m = p.start()
     p.bump(LParen)
     if (typed && p.at(ThisKw)) {
-        let receiver = p.start()
+        let mThis = p.start()
+        if (!receiver) {
+            p.error("unexpected this param on non member function or static function")
+        }
         p.bump(ThisKw)
         if (atTypeMode(p)) {
             typeMode(p)
         }
-        receiver.complete(p, ThisParam)
+        mThis.complete(p, ThisParam)
         if (!p.eat(Comma)) {
             p.expect(RParen)
             m.complete(p, ParamList)
@@ -821,17 +838,17 @@ func propBody(p: P): Unit {
     m.complete(p, PropBody)
 }
 
-func initDecl(p: P, m: Marker): Unit {
+func initDecl(p: P, m: Marker, ctx: DeclContext): Unit {
     p.bump(InitKw)
     // A constructor of a mirror type has no body, which only the type's annotations tell.
-    functionRest(p, true)
+    functionRest(p, true, receiver: ctx.allowsReceiver())
     m.complete(p, InitDecl)
 }
 
-func finalizerDecl(p: P, m: Marker): Unit {
+func finalizerDecl(p: P, m: Marker, ctx: DeclContext): Unit {
     p.bump(Tilde)
     p.bump(InitKw)
-    functionRest(p, true)
+    functionRest(p, true, receiver: ctx.allowsReceiver())
     m.complete(p, FinalizerDecl)
 }
 
@@ -857,11 +874,11 @@ func macroDecl(p: P, m: Marker, ctx: DeclContext): Unit {
 /**
  * What follows the name of a function-like declaration.
  */
-func functionRest(p: P, bodyOptional: Bool): Unit {
+func functionRest(p: P, bodyOptional: Bool, receiver!: Bool = false): Unit {
     if (p.at(Lt)) {
         typeParamList(p)
     }
-    paramLists(p)
+    paramLists(p, receiver)
     if (p.at(Colon)) {
         retType(p)
     }

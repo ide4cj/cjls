@@ -66,6 +66,16 @@ class ModalSyntaxTest {
         @Expect(sexp(text).contains("(CallExpr (RefExpr (NameRef exclave))"))
     }
 
+    @TestCase[text in ["func f(this @local?) {}", "main(this) {}", "class C { C(this) {} }",
+        "class C { static func f(this) {} }", "class C { static init(this) {} }"]]
+    func anExplicitReceiverBelongsToAnInstanceMember(text: String): Unit {
+        let parsed = parse(text)
+
+        @Expect(parsed.syntaxNode().text(), text)
+        @Assert(parsed.errors.size, 1)
+        @Expect(message(parsed.errors[0].error), "unexpected this param on non member function or static function")
+    }
+
     @TestCase
     func anIncompleteModeKeepsTheFollowingMethod(): Unit {
         // arrange
