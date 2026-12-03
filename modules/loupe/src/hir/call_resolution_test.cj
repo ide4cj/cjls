@@ -61,6 +61,23 @@ class CallResolutionTest {
     }
 
     @TestCase
+    func aStringCallSelectsTheExactReceiverAmongOtherwiseIdenticalBinaryOverloads() {
+        // arrange
+        let (db, def, hir) = callResolutionFixture(
+            "package m\nfunc test(s: String): Bool { s.isEmpty() }"
+        )
+
+        // act
+        let calls = callsNamed(hir, inferBody(db, def), "isEmpty")
+
+        // assert
+        @Assert(calls.size, 1)
+        @Expect(calls[0].outcome, CallResolutionOutcome.Resolved)
+        let selected = calls[0].decl.getOrThrow()
+        @Expect(itemOf(db, selected)?.localApi, Some(OrdinaryApi))
+    }
+
+    @TestCase
     func memberBindingsRetainReceiverAndFunctionOwners() {
         // arrange
         let (db, def, hir) = callResolutionFixture(
