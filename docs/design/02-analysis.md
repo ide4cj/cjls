@@ -314,6 +314,15 @@ one is, and undoes it after, whether it fits or not; the one taken is inferred a
 
 Nothing a candidate wrote is ever in an `InferenceResult` (D63).
 
+For an ordinary call, local-only SDK overloads are ineligible. A definitely-local
+receiver or a local parameter or result of a function type (including a nested
+callback) requires local mode. A maybe-local receiver remains eligible when no
+exact receiver fits. After checking arguments, prefer the ordinary receiver at
+the same scope level. Apply the same receiver preference to readable properties.
+The binary item tree retains the declarations and their identities for navigation.
+See [cjc's availability check](https://github.com/cangjielanguage/cangjie_compiler/blob/2f873e3cd51a/src/Sema/TypeCheckUtil.cpp#L772)
+and [receiver ranking](https://github.com/cangjielanguage/cangjie_compiler/blob/2f873e3cd51a/src/Sema/TypeCheckCall.cpp#L1067).
+
 ### A28: Language items
 
 A declaration of std.core the syntax means (`Option` of `?T`, `composition` of `~>`, `String` of
