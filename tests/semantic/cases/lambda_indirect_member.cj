@@ -4,8 +4,6 @@
 // CJC: audit error: mismatched types
 // CJC: audit error: mismatched types
 // SOURCE: src/main.cj %f
-// KNOWN-MISSING: alias_mismatch issue=248
-// KNOWN-MISSING: call_mismatch issue=248
 // STEP: fixed
 // CJC: audit clean
 // SOURCE: src/main.cj inputs/lambda_indirect_member/fixed.cj

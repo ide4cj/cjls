@@ -288,7 +288,8 @@ A parameter left unsolved makes the lambda an error; its variables never escape 
 Power operands constrain different primitive types: `Int64 ** UInt64`,
 `Float64 ** Int64` or `Float64 ** Float64`; an unknown exponent of a floating base
 defaults to `Int64`. A power with both operands unknown is rejected before later
-body constraints solve them, as in cjc. Direct member uses narrow a parameter to owners
+body constraints solve them, as in cjc. A member access on a receiver carrying the parameter's inference variable
+narrows the parameter to owners
 of the matching field, method or subscript shapes in the package and explicitly
 imported declarations (including globs and re-exports). A package-name import
 alone does not contribute owners. Inherited members participate through visible
@@ -299,8 +300,8 @@ Otherwise candidate owners and their generic arguments are tried against the
 whole body, and only a unique complete solution is replayed. Candidate trials
 are bounded at 128 combinations to keep an unbounded Cartesian product from
 blocking a query; exhaustion is `UnknownTy(LambdaCandidatesLimit)`, never a
-diagnostic that the lambda is invalid. Receivers reached through local aliases
-or returned from calls remain a gap tracked in #248.
+diagnostic that the lambda is invalid. The initial body trial identifies receiver variables
+through local aliases and generic call results before its expression types are rolled back.
 
 Arguments are checked only against types without variables, an unsolved one an error type.
 Every application and callee is recorded with its solved type; no variable reaches an
