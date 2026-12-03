@@ -136,6 +136,7 @@ class RedeclarationDiagnosticsTest {
             #"
             //- /main.cj cfg=os:Linux
             func f(@When[os == "Windows"] ignored: Int64 @local!, x: Int32) {}
+            //     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ hint: code is inactive due to @When: os is "Linux"
             func f(x: Int32) {}
             //   ^ error: function 'f' has overload conflicts
             "#
@@ -171,8 +172,8 @@ class RedeclarationDiagnosticsTest {
                 static prop count: Int64 { get() { 1 } }
             //              ^^^^^ error: static property cannot be overloaded
                 prop count: Int64 @local? { get() { 2 } }
-                prop callback: ((String @local?) -> Unit) { get() { {_ => } } }
-                prop callback: ((String @local!) -> Unit) @local? { get() { {_ => } } }
+                prop callback: ((Int64 @local?) -> Unit) { get() { {_ => } } }
+                prop callback: ((Int64 @local!) -> Unit) @local? { get() { {_ => } } }
             //       ^^^^^^^^ error: overloaded instance property must be of the same data type
             }
             "#
