@@ -3408,7 +3408,10 @@ class Inference {
      * decide: a nongeneric member must not hide an imported generic function.
      */
     private func functionCallables(id: DefId, explicit: Array<Ty>, recv: ?Ty): Array<Callable> {
-        if (!explicit.isEmpty() && explicit.size != genericsOf(db, id).size) {
+        if (
+            itemOf(db, id)?.localApi == Some(RequiresLocalMode) ||
+                (!explicit.isEmpty() && explicit.size != genericsOf(db, id).size)
+        ) {
             return []
         }
         [funcCallable(id, explicit, recv)]
@@ -3511,6 +3514,7 @@ class Inference {
             ]
         }
         inits
+            .filter { member => member.localApi != RequiresLocalMode }
             .map {
                 member =>
                 let one = DefId(db, file, member.id)
@@ -4376,6 +4380,10 @@ class Inference {
         all.toArray()
     }
 
+    private func receiverApi(one: Callable): LocalApi {
+        one.decl.flatMap { id => itemOf(db, id) }.map { item => item.localApi } ?? OrdinaryApi
+    }
+
     private func mostSpecificFitting(
         callee: ExprId,
         candidates: Array<(Callable, ArgMatch)>,
@@ -4389,9 +4397,19 @@ class Inference {
             last = level
             let fit = ArrayList<(Callable, ArgMatch)>()
             var isUnknownArg = false
+            var hasExactReceiver = false
             for (one in candidates where one[0].level == level) {
                 let (fits, unknownArg) = tryCall(callee, one[0], one[1], args, expected)
                 if (fits) {
+                    let exact = receiverApi(one[0]) == OrdinaryApi
+                    if (hasExactReceiver && !exact) {
+                        continue
+                    }
+                    if (exact && !hasExactReceiver) {
+                        fit.clear()
+                        isUnknownArg = false
+                        hasExactReceiver = true
+                    }
                     fit.add(one)
                     isUnknownArg = isUnknownArg || unknownArg
                 }
@@ -5078,7 +5096,9 @@ class Inference {
                     .iterator()
                     .all {
                         other =>
-                        other.erasedParams(db) != one.erasedParams(db) || other.names != one.names
+                        other.erasedParams(db) != one.erasedParams(db) ||
+                            other.names != one.names ||
+                            receiverApi(other) != receiverApi(one)
                     }
         ) {
             kept.add(one)

@@ -296,7 +296,16 @@ func lookUpMembers(
         if (!found.isEmpty()) {
             let nonFuncs = found.iterator().any { target => !isFuncMember(db, target) }
             if (funcs.isEmpty() && nonFuncs) {
-                return found.toArray()
+                // Prefer the exact property receiver to a maybe-local receiver in ordinary code.
+                let hasExact =
+                    found.iterator().any { target => hasPropMode(db, target, OrdinaryApi) }
+                return if (hasExact) {
+                    found
+                        .toArray()
+                        .filter { target => !hasPropMode(db, target, MaybeLocalReceiver) }
+                } else {
+                    found.toArray()
+                }
             }
             let before = funcs.size
             for (target in found where isFuncMember(db, target) && !funcs.contains(target)) {
@@ -363,17 +372,18 @@ func notOverridden(
     from: ?SourceFile
 ): Array<MemberTarget> {
     let kept = ArrayList<MemberTarget>()
-    let params = ArrayList<Array<Ty>>()
+    let params = ArrayList<(Array<Ty>, LocalApi)>()
     for (target in targets) {
         if (let MemberDecl(id) <- target && id.item(db).kind == ItemKind.Func) {
             let own =
                 signatureTypes(db, id)
                     .params
                     .map { one => eraseParams(db, paramOn(db, one, id, recv, from), id) }
-            if (params.iterator().any { other => other == own }) {
+            let shape = (own, itemOf(db, id)?.localApi ?? OrdinaryApi)
+            if (params.iterator().any { other => other[0] == shape[0] && other[1] == shape[1] }) {
                 continue
             }
-            params.add(own)
+            params.add(shape)
         }
         kept.add(target)
     }
@@ -389,6 +399,13 @@ func paramOn(db: AnalysisDatabase, ty: Ty, member: DefId, recv: Ty, from: ?Sourc
         case Some(owner) where genericsOf(db, owner).isEmpty() => ty
         case _ => asMemberOf(db, ty, member, recv, from) ?? Ty(db, ErrorTy)
     }
+}
+
+func hasPropMode(db: AnalysisDatabase, target: MemberTarget, mode: LocalApi): Bool {
+    if (let MemberDecl(id) <- target && id.item(db).kind == ItemKind.Prop) {
+        return itemOf(db, id)?.localApi == Some(mode)
+    }
+    false
 }
 
 func isFuncMember(db: AnalysisDatabase, target: MemberTarget): Bool {
@@ -655,7 +672,7 @@ func membersOfItem(db: AnalysisDatabase, id: DefId, name: String): Array<MemberT
     let item = itemOf(db, id) ?? return []
     let file = id.file(db)
     let found = ArrayList<MemberTarget>()
-    for (member in item.members) {
+    for (member in item.members where member.localApi != RequiresLocalMode) {
         match (member.kind) {
             case Init | Finalizer | Extend | MacroCall => ()
             case PrimaryInit =>

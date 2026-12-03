@@ -14,6 +14,8 @@ import cjo.{
     DeclKind,
     FbVector,
     FullId,
+    LocalMode,
+    Mode,
     Package as CjoPackage,
     PackageKind,
     Position,
@@ -355,6 +357,7 @@ func lowerBinary(bytes: Array<Byte>): BinaryLowering {
  * One package being lowered: its items so far, per file, and an id counter per file.
  */
 class BinaryLowerer {
+    private let localFunctionTypes = HashMap<UInt32, Bool>()
     private let decls: FbVector<CjoDecl>
     private let fileCount: Int64
     /**
@@ -498,8 +501,70 @@ class BinaryLowerer {
             modifiersOf(attributes, info),
             [],
             members.toArray(),
-            isC: attributes.has(Attribute.C)
+            isC: attributes.has(Attribute.C),
+            localApi: localApi(decl, info)
         )
+    }
+
+    // cjc permits a maybe-local receiver in ordinary code when no exact receiver overload fits.
+    // Local parameters and results (also inside a callback) require local mode even on an ordinary receiver.
+    private func localApi(decl: CjoDecl, info: ?DeclInfo): LocalApi {
+        let mode: ?Mode =
+            match (info) {
+                case Some(DeclInfo.AsFuncInfo(fn)) =>
+                    let list = fn.funcBody.flatMap { body => body.paramLists.iterator().next() }
+                    let index = list?.thisParam ?? 0
+                    if (index > 0 && Int64(index) <= decls.size) {
+                        decls[Int64(index) - 1].tyMode
+                    } else {
+                        None
+                    }
+                case Some(DeclInfo.AsPropInfo(_)) | Some(DeclInfo.AsVarInfo(_)) => decl.tyMode
+                case _ => return OrdinaryApi
+            }
+        if (mode?.local == Some(LocalMode.FULL) || hasLocalFunctionType(decl.`type`)) {
+            return RequiresLocalMode
+        }
+        if (mode?.local == Some(LocalMode.HALF)) { MaybeLocalReceiver } else { OrdinaryApi }
+    }
+
+    private func hasLocalFunctionType(index: UInt32): Bool {
+        if (let Some(value) <- localFunctionTypes.get(index)) {
+            return value
+        }
+        let types = pkg.allTypes
+        let todo = ArrayList<UInt32>([index])
+        let seen = HashSet<UInt32>()
+        while (!todo.isEmpty()) {
+            let at = todo.remove(at: todo.size - 1)
+            if (at == 0 || Int64(at) > types.size || !seen.add(at)) {
+                continue
+            }
+            if (let Some(local) <- localFunctionTypes.get(at)) {
+                if (local) {
+                    localFunctionTypes[index] = true;
+                    return true
+                }
+                continue
+            }
+            let ty = types[Int64(at) - 1]
+            if (let Some(SemaTyInfo.AsFuncTyInfo(fn)) <- ty.info) {
+                if (
+                    (fn.retTyMode?.local ?? LocalMode.NOT) != LocalMode.NOT ||
+                        fn.typeArgsMode.iterator().any { mode => mode.local != LocalMode.NOT }
+                ) {
+                    localFunctionTypes[index] = true
+                    return true
+                }
+                todo.add(fn.retType)
+            }
+            todo.add(all: ty.typeArgs)
+        }
+        // Every reachable type is non-modal; a shared nested signature is scanned only once.
+        for (at in seen) {
+            localFunctionTypes[at] = false
+        }
+        false
     }
 
     /**

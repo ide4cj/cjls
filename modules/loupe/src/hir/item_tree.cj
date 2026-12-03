@@ -131,6 +131,14 @@ public struct ImportItem {
     ) {}
 }
 
+/** Whether a declaration may be selected on an ordinary receiver with local mode disabled. */
+@Derive[Equatable]
+public enum LocalApi {
+    | OrdinaryApi
+    | MaybeLocalReceiver
+    | RequiresLocalMode
+}
+
 /**
  * A declaration of the file, as name resolution needs it, and nothing that moves when the file is
  * edited elsewhere: no range, no body, no signature.
@@ -170,7 +178,8 @@ public struct Item {
         /**
          * Whether the declaration has the built-in `@C` annotation, distinct from a macro call.
          */
-        public let isC!: Bool = false
+        public let isC!: Bool = false,
+        public let localApi!: LocalApi = OrdinaryApi
     ) {}
 
     public prop kind: ItemKind {
