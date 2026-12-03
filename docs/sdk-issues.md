@@ -5,24 +5,14 @@ It records defects separately from language rules and development procedures.
 For SDK selection and runnable checks, use [Development](development.md).
 Historical ADRs retain their original observations and decisions.
 
-The pin at this audit is `1.3.0-alpha.20261014001050`; the authoritative value is
-[`.cangjie-version`](../.cangjie-version). **None of these defects was reproduced
-or declared fixed during this documentation audit; K4 includes verification
-recorded separately in PR #457.** K19, K27 and K28 record subsequent observations;
-K26 records a scoped workaround from PR #477. A historical observation
-is not evidence that a defect still reproduces on the pin, nor that it is fixed.
-An unspecified version/platform below is explicitly unverified, not all versions
-or all platforms. Dates abbreviated as `20260918` refer to nightly build dates;
-exact build timestamps are unknown unless given.
+The current SDK pin is in [`.cangjie-version`](../.cangjie-version).
+The original documentation audit covered `1.3.0-alpha.20261014001050`.
+Subsequent checks identify their exact build and platform below. Short dates
+such as `20260918` denote a nightly whose full timestamp was not recorded.
 
-Entries are **open** (fix status unverified), except K4, whose original scenario
-no longer reproduced on the October 14 nightly on Linux x86_64 (PR #457). An entry with no
-workaround or no known affected cjls path is retained as a reported SDK risk, not
-a new coding restriction. Upstream report URLs are **unrecorded for every entry**:
-repository issues and PRs below are local evidence, not upstream SDK reports.
-The maintainer files upstream reports. Preserve current workarounds unless focused
-evidence justifies retiring them on the relevant SDK/platform; K4 records a
-requirement already retired in master.
+Entries are open except K4 and K13, retired for their verified scenarios.
+The maintainer files upstream reports. Most links below are cjls issues and
+experiments. An entry without an affected cjls path records an SDK risk.
 
 Retired entries are struck through in the index and heading, with the verified
 SDK/platform scope and evidence retained below. Keep their IDs and anchors for
@@ -46,7 +36,7 @@ or a passing ordinary test run alone does not establish an SDK fix.
 | [K10](#k10) | `cjpm test` progress reporter stalls | `--no-progress` |
 | [K11](#k11) | Member-only build does not see workspace stdx | Declare stdx in each importing module |
 | [K12](#k12) | `cjfmt` exits zero on syntax errors | No reliable failure check in generators yet |
-| [K13](#k13) | macOS clears reachable objects' weak references | Check retention by identity |
+| ~~[K13](#k13)~~ | ~~macOS clears reachable objects' weak references~~ | **Retired** for the original macOS arm64 probe on the December 3 nightly |
 | [K14](#k14) | CJMP at `-O2` leaks std bodies into product | `platform` uses `-O1` |
 | [K15](#k15) | Tests cannot import/link a CJMP dependency's output | Copy product output; drop stale copies |
 | [K16](#k16) | Non-product CJMP tests silently skipped | Keep limitation visible |
@@ -81,10 +71,11 @@ following defects. Other entries retain their last recorded verification.
 | [K27](#k27) | Lexing `>=> >=> >>` returned `GT DOUBLE_ARROW GE GT RSHIFT`. The second pair still requires the test-oracle workaround. |
 | [K29](#k29) | The checked-in reproducer caught `ProbeException` at `-O0` (exit 0) and base `Exception` at `-O2` (exit 1). |
 
-The runtime includes an upstream fix for false clearing of live weak references
-during PostTrace, first listed in the [November 27 nightly](https://github.com/cangjie-bot/nightly_build/releases/tag/1.3.0-alpha.20261127001016).
-[K13](#k13) needs the original macOS arm64 retention probe to establish whether
-that change resolves the observed failure. [Runtime fix](https://github.com/cangjielanguage/cangjie_runtime/commit/f10a0585f652a3e5e5cfb8dd79eca14ed9667457).
+The original [K13](#k13) macOS arm64 retention probe passed on this nightly.
+The separate macOS GC-root crash in [#466](https://github.com/ide4cj/cjls/issues/466)
+remains open. The compiler backend also changed how it
+[keeps stack-object pointees live at safepoints](https://github.com/cangjielanguage/llvm-project/commit/9a1458617061);
+its effect on #466 has not been established.
 
 ## Evidence and use
 
@@ -246,14 +237,22 @@ and test consumers as [Development](development.md#generated-code) requires.
 Formatter error handling is follow-up work, not a check added by this registry.
 
 <a id="k13"></a>
-### K13
+### ~~K13~~ — Retired for the December 3 nightly
+
+On `1.3.0-alpha.20261203001009` the original three retention scenarios each ran
+300 times on [macOS arm64](https://github.com/ide4cj/cjls/actions/runs/47116659380/job/144289346338)
+and [Linux x86_64](https://github.com/ide4cj/cjls/actions/runs/47116659380/job/144289346934).
+Zero reachable trees lost their weak references in any scenario on either host.
+The October macOS run lost 6, 13 and 55 trees respectively. The December runtime
+contains a [fix for false clearing during PostTrace](https://github.com/cangjielanguage/cangjie_runtime/commit/f10a0585f652a3e5e5cfb8dd79eca14ed9667457).
+The first fixed nightly is unknown.
 
 [PR #316](https://github.com/ide4cj/cjls/pull/316) records reachable trees' weak
 references clearing on macOS arm64, nightly `20261002`: 13/300 with a later-used
 local and 55/300 with a parse memo, versus none in the Linux control.
 [`ParseLruTest`](../modules/loupe/src/syntax/syntax_test.cj) checks retention with
-identity and execution counts instead. Its remaining weak-reference leak checks
-can pass spuriously on macOS; no Linux-only guard is implemented there.
+identity and execution counts instead. On the affected October nightlies, weak-reference leak checks
+could pass spuriously on macOS; no Linux-only guard is implemented there.
 The helper also waits after GC because clearing is asynchronous. Local notes
 report std-only reproduction and rarer failures on `20261012`, not independently
 verified here. A weak reference is not proof of retention, and macOS clearing is
@@ -550,9 +549,6 @@ The following dispositions prevent old local guidance becoming competing rules:
 - Unrelated projects, personal preferences, private GitHub permissions and
   machine automation policies are outside this SDK migration.
 
-This audit preserves the K4 retirement already accepted in PR #457 and removes no
-other workaround. Except for K4's scoped verification and K19/K26/K27/K28's subsequent observations,
-exact-pin status remains unverified. Missing host/build metadata, upstream reports and independent probes
-remain explicit limitations. The next SDK bump needs evidence before retiring an
-entry; a passing ordinary build alone does not establish that a scheduling, GC or
-optimizer defect is fixed.
+The October audit retained the original workarounds. The December recheck above
+records subsequent evidence. Missing host/build metadata, upstream reports and
+independent probes remain limitations for the other entries.
