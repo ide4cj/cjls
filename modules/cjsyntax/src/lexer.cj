@@ -15,7 +15,12 @@ import ginkgo.parsing.Lexed
  * parser's to glue, as only it can tell `a >> b` from the end of `Array<Array<T>>`.
  */
 public func tokenize(text: String): Lexed<SyntaxKind> {
-    Lexer(text).run()
+    Lexer(text, splitModalAssignment: false).run()
+}
+
+/** cjc splits the adjacent `!=` of a modal declaration only in parser mode. */
+func tokenizeForParse(text: String): Lexed<SyntaxKind> {
+    Lexer(text, splitModalAssignment: true).run()
 }
 
 /**
@@ -50,7 +55,7 @@ class Lexer {
     let frames = ArrayList<Frame>()
     var pos = 0
 
-    Lexer(text: String) {
+    Lexer(text: String, let splitModalAssignment!: Bool) {
         bytes = text.toArray()
         lexed = Lexed<SyntaxKind>(text)
         frames.add(Frame(inString: false, quoteChar: 0, multiline: false))
@@ -246,6 +251,11 @@ class Lexer {
     func punctuationOrError(start: Int64): Unit {
         for ((text, kind) in PUNCTUATION_BY_FIRST_BYTE[Int64(bytes[pos])]) {
             if (matches(text)) {
+                if (kind == BangEq && splitModalAssignment && afterModalName()) {
+                    pos++
+                    emit(Bang, start)
+                    return
+                }
                 pos += text.size
                 emit(kind, start)
                 return
@@ -253,6 +263,19 @@ class Lexer {
         }
         pos += utf8Len(bytes[pos])
         emitError(ErrorToken, start, "unknown character")
+    }
+
+    /** Looks back only at a possible `@local!=`; ordinary inequalities keep their token. */
+    func afterModalName(): Bool {
+        let local = lexed.size - 1
+        if (local < 1 || lexed.kind(local) != Ident || lexed.tokenText(local) != "local") {
+            return false
+        }
+        var i = local - 1
+        while (i >= 0 && lexed.kind(i).isTrivia()) {
+            i--
+        }
+        i >= 0 && lexed.kind(i) == At
     }
 
     func matches(text: Array<Byte>): Bool {

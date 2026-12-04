@@ -19,6 +19,10 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 CJLS = os.environ.get("CJLS_BIN") or str(
     REPO / "target" / "release" / "bin" / ("cjls.exe" if sys.platform == "win32" else "cjls")
 )
+# Release jobs pair their .cjo files with the matching std source tree.
+STD_SOURCES = pathlib.Path(
+    os.environ.get("CJLS_TEST_STD_SOURCES") or REPO / ".corpora" / "cangjie_runtime" / "stdlib" / "libs" / "std"
+).resolve()
 
 
 def server_environment(environment):

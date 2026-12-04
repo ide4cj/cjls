@@ -253,6 +253,12 @@ An alias on a cycle of aliases is found by a search of the aliases each names be
 expanded, and expands none of its cycle: `signatureTypes` itself never cycles, its fallback
 (A14) only for a cycle the search would miss (D54).
 
+Overload-conflict checks compare the data types and local modes of the receiver and
+each parameter. A callback parameter includes its own parameter and result modes,
+including those introduced by a source type alias. The enclosing function's
+result mode does not distinguish overloads. Same-name instance properties may
+overload on mode when their data types agree. Static properties cannot overload.
+
 ### A25: Local body inference
 
 Inference (`inferBody`) reads another declaration's body only for a type its signature does not
@@ -313,6 +319,16 @@ A candidate of a call is tried, never taken on trust: inference writes through a
 one is, and undoes it after, whether it fits or not; the one taken is inferred again.
 
 Nothing a candidate wrote is ever in an `InferenceResult` (D63).
+
+For an ordinary call, local-only SDK overloads are ineligible. A definitely-local
+receiver or a local parameter or result of a function type (including a nested
+callback) requires local mode. A parameter under `@When` contributes this
+restriction only in builds that include it (A33). A maybe-local receiver remains eligible when no
+exact receiver fits. After checking arguments, prefer the ordinary receiver at
+the same scope level. Apply the same receiver preference to readable properties.
+The binary item tree retains the declarations and their identities for navigation.
+See [cjc's availability check](https://github.com/cangjielanguage/cangjie_compiler/blob/2f873e3cd51a/src/Sema/TypeCheckUtil.cpp#L772)
+and [receiver ranking](https://github.com/cangjielanguage/cangjie_compiler/blob/2f873e3cd51a/src/Sema/TypeCheckCall.cpp#L1067).
 
 ### A28: Language items
 

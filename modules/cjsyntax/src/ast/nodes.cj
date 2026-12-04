@@ -119,6 +119,7 @@ let TRAILING_LAMBDA_EXPR_LAMBDA = TokenSet<SyntaxKind>(
         SyntaxKind.SpawnExpr,
         SyntaxKind.SynchronizedExpr,
         SyntaxKind.UnsafeExpr,
+        SyntaxKind.ExclaveExpr,
         SyntaxKind.ThisExpr,
         SyntaxKind.SuperExpr,
         SyntaxKind.WildcardExpr,
@@ -1413,6 +1414,22 @@ public struct Modifiers <: AstNode<SyntaxKind, Modifiers> & ToString {
         astTokens(node, SyntaxKind.SpecificKw)
     }
 
+    public func exclaveToken(): ?SyntaxToken<SyntaxKind> {
+        astToken(node, SyntaxKind.ExclaveKw)
+    }
+
+    public func exclaveTokens(): Iterator<SyntaxToken<SyntaxKind>> {
+        astTokens(node, SyntaxKind.ExclaveKw)
+    }
+
+    public func demodeToken(): ?SyntaxToken<SyntaxKind> {
+        astToken(node, SyntaxKind.DemodeKw)
+    }
+
+    public func demodeTokens(): Iterator<SyntaxToken<SyntaxKind>> {
+        astTokens(node, SyntaxKind.DemodeKw)
+    }
+
     public func toString(): String {
         node.text()
     }
@@ -1607,6 +1624,10 @@ public struct FuncDecl <:
 
     public func modifiers(): ?Modifiers {
         astChild<SyntaxKind, Modifiers>(node)
+    }
+
+    public func mode(): ?TypeMode {
+        astChild<SyntaxKind, TypeMode>(node)
     }
 
     public func funcToken(): ?SyntaxToken<SyntaxKind> {
@@ -3063,12 +3084,8 @@ public struct ParamList <: AstNode<SyntaxKind, ParamList> & ToString {
         astToken(node, SyntaxKind.LParen)
     }
 
-    public func params(): Iterator<Param> {
-        astChildren<SyntaxKind, Param>(node)
-    }
-
-    public func macroExpandDecls(): Iterator<MacroExpandDecl> {
-        astChildren<SyntaxKind, MacroExpandDecl>(node)
+    public func receiver(): ?ThisParam {
+        astChild<SyntaxKind, ThisParam>(node)
     }
 
     public func commaToken(): ?SyntaxToken<SyntaxKind> {
@@ -3079,8 +3096,47 @@ public struct ParamList <: AstNode<SyntaxKind, ParamList> & ToString {
         astTokens(node, SyntaxKind.Comma)
     }
 
+    public func params(): Iterator<Param> {
+        astChildren<SyntaxKind, Param>(node)
+    }
+
+    public func macroExpandDecls(): Iterator<MacroExpandDecl> {
+        astChildren<SyntaxKind, MacroExpandDecl>(node)
+    }
+
     public func rParenToken(): ?SyntaxToken<SyntaxKind> {
         astToken(node, SyntaxKind.RParen)
+    }
+
+    public func toString(): String {
+        node.text()
+    }
+}
+
+@Derive[Equatable, Hashable]
+public struct ThisParam <: AstNode<SyntaxKind, ThisParam> & ToString {
+    ThisParam(let node: SyntaxNode<SyntaxKind>) {}
+
+    public static func canCast(kind: SyntaxKind): Bool {
+        kind == SyntaxKind.ThisParam
+    }
+
+    public static func cast(node: SyntaxNode<SyntaxKind>): ?ThisParam {
+        if (canCast(node.kind)) { ThisParam(node) } else { None }
+    }
+
+    public prop syntax: SyntaxNode<SyntaxKind> {
+        get() {
+            node
+        }
+    }
+
+    public func thisToken(): ?SyntaxToken<SyntaxKind> {
+        astToken(node, SyntaxKind.ThisKw)
+    }
+
+    public func mode(): ?TypeMode {
+        astChild<SyntaxKind, TypeMode>(node)
     }
 
     public func toString(): String {
@@ -3294,6 +3350,7 @@ public enum Stmt <: AstNode<SyntaxKind, Stmt> & Equatable<Stmt> & Hashable & ToS
                 SyntaxKind.SpawnExpr |
                 SyntaxKind.SynchronizedExpr |
                 SyntaxKind.UnsafeExpr |
+                SyntaxKind.ExclaveExpr |
                 SyntaxKind.LambdaExpr |
                 SyntaxKind.ThisExpr |
                 SyntaxKind.SuperExpr |
@@ -3352,6 +3409,7 @@ public enum Type <: AstNode<SyntaxKind, Type> & Equatable<Type> & Hashable & ToS
     | AsOptionType(OptionType)
     | AsThisType(ThisType)
     | AsVArrayType(VArrayType)
+    | AsModalType(ModalType)
 
     public static func canCast(kind: SyntaxKind): Bool {
         match (kind) {
@@ -3362,7 +3420,8 @@ public enum Type <: AstNode<SyntaxKind, Type> & Equatable<Type> & Hashable & ToS
                 SyntaxKind.FuncType |
                 SyntaxKind.OptionType |
                 SyntaxKind.ThisType |
-                SyntaxKind.VArrayType => true
+                SyntaxKind.VArrayType |
+                SyntaxKind.ModalType => true
             case _ => false
         }
     }
@@ -3377,6 +3436,7 @@ public enum Type <: AstNode<SyntaxKind, Type> & Equatable<Type> & Hashable & ToS
             case SyntaxKind.OptionType => AsOptionType(OptionType(node))
             case SyntaxKind.ThisType => AsThisType(ThisType(node))
             case SyntaxKind.VArrayType => AsVArrayType(VArrayType(node))
+            case SyntaxKind.ModalType => AsModalType(ModalType(node))
             case _ => None
         }
     }
@@ -3392,6 +3452,7 @@ public enum Type <: AstNode<SyntaxKind, Type> & Equatable<Type> & Hashable & ToS
                 case AsOptionType(it) => it.syntax
                 case AsThisType(it) => it.syntax
                 case AsVArrayType(it) => it.syntax
+                case AsModalType(it) => it.syntax
             }
         }
     }
@@ -3410,6 +3471,80 @@ public enum Type <: AstNode<SyntaxKind, Type> & Equatable<Type> & Hashable & ToS
 
     public func toString(): String {
         syntax.text()
+    }
+}
+
+@Derive[Equatable, Hashable]
+public struct ModalType <: AstNode<SyntaxKind, ModalType> & ToString {
+    ModalType(let node: SyntaxNode<SyntaxKind>) {}
+
+    public static func canCast(kind: SyntaxKind): Bool {
+        kind == SyntaxKind.ModalType
+    }
+
+    public static func cast(node: SyntaxNode<SyntaxKind>): ?ModalType {
+        if (canCast(node.kind)) { ModalType(node) } else { None }
+    }
+
+    public prop syntax: SyntaxNode<SyntaxKind> {
+        get() {
+            node
+        }
+    }
+
+    public func ty(): ?Type {
+        astChild<SyntaxKind, Type>(node)
+    }
+
+    public func mode(): ?TypeMode {
+        astChild<SyntaxKind, TypeMode>(node)
+    }
+
+    public func toString(): String {
+        node.text()
+    }
+}
+
+@Derive[Equatable, Hashable]
+public struct TypeMode <: AstNode<SyntaxKind, TypeMode> & ToString {
+    TypeMode(let node: SyntaxNode<SyntaxKind>) {}
+
+    public static func canCast(kind: SyntaxKind): Bool {
+        kind == SyntaxKind.TypeMode
+    }
+
+    public static func cast(node: SyntaxNode<SyntaxKind>): ?TypeMode {
+        if (canCast(node.kind)) { TypeMode(node) } else { None }
+    }
+
+    public prop syntax: SyntaxNode<SyntaxKind> {
+        get() {
+            node
+        }
+    }
+
+    public func atToken(): ?SyntaxToken<SyntaxKind> {
+        astToken(node, SyntaxKind.At)
+    }
+
+    public func tildeToken(): ?SyntaxToken<SyntaxKind> {
+        astToken(node, SyntaxKind.Tilde)
+    }
+
+    public func identToken(): ?SyntaxToken<SyntaxKind> {
+        astToken(node, SyntaxKind.Ident)
+    }
+
+    public func bangToken(): ?SyntaxToken<SyntaxKind> {
+        astToken(node, SyntaxKind.Bang)
+    }
+
+    public func questionToken(): ?SyntaxToken<SyntaxKind> {
+        astToken(node, SyntaxKind.Question)
+    }
+
+    public func toString(): String {
+        node.text()
     }
 }
 
@@ -4224,6 +4359,7 @@ public enum Expr <: AstNode<SyntaxKind, Expr> & Equatable<Expr> & Hashable & ToS
     | AsSpawnExpr(SpawnExpr)
     | AsSynchronizedExpr(SynchronizedExpr)
     | AsUnsafeExpr(UnsafeExpr)
+    | AsExclaveExpr(ExclaveExpr)
     | AsLambdaExpr(LambdaExpr)
     | AsThisExpr(ThisExpr)
     | AsSuperExpr(SuperExpr)
@@ -4269,6 +4405,7 @@ public enum Expr <: AstNode<SyntaxKind, Expr> & Equatable<Expr> & Hashable & ToS
                 SyntaxKind.SpawnExpr |
                 SyntaxKind.SynchronizedExpr |
                 SyntaxKind.UnsafeExpr |
+                SyntaxKind.ExclaveExpr |
                 SyntaxKind.LambdaExpr |
                 SyntaxKind.ThisExpr |
                 SyntaxKind.SuperExpr |
@@ -4317,6 +4454,7 @@ public enum Expr <: AstNode<SyntaxKind, Expr> & Equatable<Expr> & Hashable & ToS
             case SyntaxKind.SpawnExpr => AsSpawnExpr(SpawnExpr(node))
             case SyntaxKind.SynchronizedExpr => AsSynchronizedExpr(SynchronizedExpr(node))
             case SyntaxKind.UnsafeExpr => AsUnsafeExpr(UnsafeExpr(node))
+            case SyntaxKind.ExclaveExpr => AsExclaveExpr(ExclaveExpr(node))
             case SyntaxKind.LambdaExpr => AsLambdaExpr(LambdaExpr(node))
             case SyntaxKind.ThisExpr => AsThisExpr(ThisExpr(node))
             case SyntaxKind.SuperExpr => AsSuperExpr(SuperExpr(node))
@@ -4366,6 +4504,7 @@ public enum Expr <: AstNode<SyntaxKind, Expr> & Equatable<Expr> & Hashable & ToS
                 case AsSpawnExpr(it) => it.syntax
                 case AsSynchronizedExpr(it) => it.syntax
                 case AsUnsafeExpr(it) => it.syntax
+                case AsExclaveExpr(it) => it.syntax
                 case AsLambdaExpr(it) => it.syntax
                 case AsThisExpr(it) => it.syntax
                 case AsSuperExpr(it) => it.syntax
@@ -4604,6 +4743,10 @@ public struct CallExpr <: AstNode<SyntaxKind, CallExpr> & ToString {
 
     public func argList(): ?ArgList {
         astChild<SyntaxKind, ArgList>(node)
+    }
+
+    public func mode(): ?TypeMode {
+        astChild<SyntaxKind, TypeMode>(node)
     }
 
     public func toString(): String {
@@ -6005,6 +6148,37 @@ public struct SynchronizedExpr <: AstNode<SyntaxKind, SynchronizedExpr> & ToStri
 
     public func rParenToken(): ?SyntaxToken<SyntaxKind> {
         astToken(node, SyntaxKind.RParen)
+    }
+
+    public func block(): ?Block {
+        astChild<SyntaxKind, Block>(node)
+    }
+
+    public func toString(): String {
+        node.text()
+    }
+}
+
+@Derive[Equatable, Hashable]
+public struct ExclaveExpr <: AstNode<SyntaxKind, ExclaveExpr> & ToString {
+    ExclaveExpr(let node: SyntaxNode<SyntaxKind>) {}
+
+    public static func canCast(kind: SyntaxKind): Bool {
+        kind == SyntaxKind.ExclaveExpr
+    }
+
+    public static func cast(node: SyntaxNode<SyntaxKind>): ?ExclaveExpr {
+        if (canCast(node.kind)) { ExclaveExpr(node) } else { None }
+    }
+
+    public prop syntax: SyntaxNode<SyntaxKind> {
+        get() {
+            node
+        }
+    }
+
+    public func exclaveToken(): ?SyntaxToken<SyntaxKind> {
+        astToken(node, SyntaxKind.ExclaveKw)
     }
 
     public func block(): ?Block {

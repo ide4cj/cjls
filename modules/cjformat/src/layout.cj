@@ -796,7 +796,8 @@ private func isTightAfter(kind: SyntaxKind): Bool {
  */
 private func isTightContext(kind: SyntaxKind): Bool {
     match (kind) {
-        case Name | LiteralPat | OptionType | OptionalExpr | PostfixExpr | UnaryExpr => true
+        case Name | LiteralPat | OptionType | TypeMode | OptionalExpr | PostfixExpr | UnaryExpr =>
+            true
         case _ => false
     }
 }

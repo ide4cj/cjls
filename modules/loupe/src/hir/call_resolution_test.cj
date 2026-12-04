@@ -61,6 +61,50 @@ class CallResolutionTest {
     }
 
     @TestCase
+    func aStringCallSelectsTheExactReceiverAmongOtherwiseIdenticalBinaryOverloads(): Unit {
+        // arrange
+        let (db, def, hir) = callResolutionFixture(
+            "package m\nfunc test(s: String): Bool { s.isEmpty() }"
+        )
+
+        // act
+        let calls = callsNamed(hir, inferBody(db, def), "isEmpty")
+
+        // assert
+        @Assert(calls.size, 1)
+        @Expect(calls[0].outcome, CallResolutionOutcome.Resolved)
+        let selected = calls[0].decl.getOrThrow()
+        @Expect(itemOf(db, selected)?.localApi, Some(OrdinaryApi))
+    }
+
+    @TestCase[os in ["Linux", "Windows"]]
+    func onlyActiveModalParametersRestrictOrdinaryCalls(os: String): Unit {
+        // arrange
+        let argument = if (os == "Windows") { "1" } else { "" }
+        let (db, def, hir) = callResolutionFixture(
+            """
+            //- /main.cj cfg=os:${os}
+            package m
+            func pick(@When[os == "Windows"] x: Int64 @local!): Unit {}
+            func test(): Unit { pick(${argument}) }
+            """
+        )
+        let expected =
+            if (os == "Linux") {
+                CallResolutionOutcome.Resolved
+            } else {
+                CallResolutionOutcome.Unresolved
+            }
+
+        // act
+        let calls = callsNamed(hir, inferBody(db, def), "pick")
+
+        // assert
+        @Assert(calls.size, 1)
+        @Expect(calls[0].outcome, expected)
+    }
+
+    @TestCase
     func memberBindingsRetainReceiverAndFunctionOwners() {
         // arrange
         let (db, def, hir) = callResolutionFixture(

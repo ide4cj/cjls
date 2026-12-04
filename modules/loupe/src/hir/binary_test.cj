@@ -116,6 +116,32 @@ class BinaryItemTreeTest {
     }
 
     @TestCase
+    func ordinaryArrayMembersKeepTheirBinaryDeclarationsAcrossSdkVersions(): Unit {
+        // arrange
+        let db = AnalysisDatabase()
+        let pkg = binaryPackage(db, "std.core", stdCjo("std.core"))
+        let array = langItem(db, PackageRef.Binary(pkg), LangItem.ArrayStruct).getOrThrow()
+        let head = [ExtendedType.DeclType(array)]
+
+        // act: local variants of first and get are exported alongside the ordinary members in the December SDK.
+        let first = memberLookup(db, head, "first", from: None)
+        let get = memberLookup(db, head, "get", from: None)
+
+        // assert
+        @Assert(first.size, 1)
+        @Assert(get.size, 1)
+        for (target in [first[0], get[0]]) {
+            let id =
+                match (target) {
+                    case MemberDecl(id) => id
+                    case _ => throw IllegalStateException("expected a member of Array")
+                }
+            @Expect(itemOf(db, id)?.localApi, Some(OrdinaryApi))
+            @Expect(parentOf(db, id), Some(array))
+        }
+    }
+
+    @TestCase
     func enumConstructorsAndBuiltInTypesAreItemsOfTheirOwnKinds() {
         // arrange
         let db = AnalysisDatabase()

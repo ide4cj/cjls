@@ -426,7 +426,13 @@ public func activeItemTree(db: AnalysisDatabase, file: SourceFile): ItemTree {
 }
 
 private func hasConditions(items: Array<Item>): Bool {
-    items.iterator().any { item => item.condition.isSome() || hasConditions(item.members) }
+    items
+        .iterator()
+        .any {
+            item =>
+            item.condition.isSome() || !item.localParamConditions.isEmpty() ||
+                hasConditions(item.members)
+        }
 }
 
 private func activeItems(items: Array<Item>, cfg: Cfg): Array<Item> {
@@ -434,7 +440,7 @@ private func activeItems(items: Array<Item>, cfg: Cfg): Array<Item> {
         .filter { item => item.condition.map { it => it.isActive(cfg) } ?? true }
         .map {
             item =>
-            if (hasConditions(item.members)) {
+            if (!item.localParamConditions.isEmpty() || hasConditions(item.members)) {
                 Item(
                     item.id,
                     item.names,
@@ -443,6 +449,11 @@ private func activeItems(items: Array<Item>, cfg: Cfg): Array<Item> {
                     activeItems(item.members, cfg),
                     condition: item.condition,
                     paramMacros: item.paramMacros,
+                    baseLocalApi: if (item.localParamConditions.any { it => it.isActive(cfg) }) {
+                        RequiresLocalMode
+                    } else {
+                        item.baseLocalApi
+                    },
                     isC: item.isC
                 )
             } else {

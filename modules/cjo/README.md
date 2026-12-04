@@ -44,6 +44,9 @@ new pin. Check the compiler and SDK-file tests when changing their interpretatio
   for public, 1 for internal), rather than adding their declarations to `allDecls`.
 - `Attribute.CompilerAdd` identifies synthesized declarations: top-level
   `macroCall_*` in macro packages, implicit constructors and their parameters.
+- The December 3 nightly also marks compiler-owned top-level types such as
+  `CPointer` and `CString` with `CompilerAdd`. Their `BuiltInDecl` kind keeps
+  them available to name resolution.
 - Primary constructors are serialized after `DesugarPrimaryCtor`
   (`src/Sema/Desugar/DesugarInTypeCheck.cpp` in the compiler): an `init`
   `FuncDecl` marked `Constructor`, `PrimaryConstructor`, `CompilerAdd`, and

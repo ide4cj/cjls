@@ -3,7 +3,100 @@ package cjsyntax
 import std.collection.{collectArray, map}
 import std.unittest.*
 import std.unittest.testmacro.*
-import ginkgo.{SyntaxElement, SyntaxNode}
+import ginkgo.{SyntaxElement, SyntaxNode, TextRange}
+
+@Test
+class ModalSyntaxTest {
+    @TestCase
+    func modesKeepReceiversTypesAndConstructorCallsDistinct(): Unit {
+        // arrange
+        let text =
+            """
+            class Box {
+                demode var value: String
+                exclave init(this @local!, value: String @ ~local) { this.value = value }
+                func get(this @local?, cb: ((String @local!) -> ?String @local?) @local?): String @~local {
+                    exclave { Box(value) @local! }
+                }
+            }
+            """
+
+        // act
+        let parsed = parse(text)
+        let nodes = collectArray(parsed.syntaxNode().descendants().map { n => n.kind })
+
+        // assert
+        @Expect(parsed.errors.isEmpty())
+        @Expect(parsed.syntaxNode().text(), text)
+        @Expect(nodes.filter { kind => kind == ThisParam }.size, 2)
+        @Expect(nodes.filter { kind => kind == ModalType }.size, 5)
+        @Expect(nodes.filter { kind => kind == TypeMode }.size, 8)
+        @Expect(nodes.filter { kind => kind == ExclaveExpr }.size, 1)
+        @Expect(sexp(text).contains("(ModalType (OptionType ? (PathType"))
+    }
+
+    @TestCase
+    func aCompactModalAssignmentKeepsTheInitializerAndReparses(): Unit {
+        // arrange
+        let text = "main() { let x: Int64 @ local!=1 }"
+        let at =
+            text.indexOf("!").getOrThrow { IllegalStateException("fixture needs a mode suffix") }
+
+        // act
+        let initial = parse(text)
+        let edited = reparse(initial, TextRange(at, at + 1), "?")
+        let tokens = tokenize(text)
+
+        // assert
+        @Expect(initial.errors.isEmpty())
+        @Expect(sexp(text).contains("(TypeMode @ local !)) = (Literal 1)"))
+        @Expect(edited, parse(text.replace("!", "?")))
+        @Expect(edited.errors.isEmpty())
+        @Expect(tokens.kind(tokens.size - 4), BangEq)
+    }
+
+    @TestCase
+    func modeWordsRemainNamesOutsideTheirSyntacticPositions(): Unit {
+        // arrange
+        let text = "func exclave(demode: Int64) {\n demode\n exclave(demode)\n}"
+
+        // act
+        let parsed = parse(text)
+
+        // assert
+        @Expect(parsed.errors.isEmpty())
+        @Expect(sexp(text).contains("(CallExpr (RefExpr (NameRef exclave))"))
+    }
+
+    @TestCase[text in ["func f(this @local?) {}", "main(this) {}", "class C { C(this) {} }",
+        "class C { static func f(this) {} }", "class C { static init(this) {} }"]]
+    func anExplicitReceiverBelongsToAnInstanceMember(text: String): Unit {
+        // arrange: the table supplies the declaration
+
+        // act
+        let parsed = parse(text)
+
+        // assert
+
+        @Expect(parsed.syntaxNode().text(), text)
+        @Assert(parsed.errors.size, 1)
+        @Expect(message(parsed.errors[0].error), "unexpected this param on non member function or static function")
+    }
+
+    @TestCase
+    func anIncompleteModeKeepsTheFollowingMethod(): Unit {
+        // arrange
+        let text = "class C { func f(this @local, x: Int64) {}\n func after() {} }"
+
+        // act
+        let parsed = parse(text)
+
+        // assert
+        @Expect(!parsed.errors.isEmpty())
+        @Expect(parsed.syntaxNode().text(), text)
+        @Expect(sexp(text).contains("(FuncDecl func (Name after)"))
+    }
+}
 
 @Test
 class MacroTokenCallParseTest {

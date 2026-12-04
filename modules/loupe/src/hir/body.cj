@@ -1425,6 +1425,8 @@ class BodyLowering {
                     let body = block(it.block())
                     Expr.DoWhileExpr(body, exprOf(it.expr()))
                 case AstExpr.AsThrowExpr(it) => Expr.ThrowExpr(exprOf(it.expr()))
+                // An exclave exits the function with the value of its block in the caller's region.
+                case AstExpr.AsExclaveExpr(it) => Expr.ReturnExpr(Some(block(it.block())))
                 case AstExpr.AsReturnExpr(it) => Expr.ReturnExpr(it.expr().map { one => expr(one) })
                 case AstExpr.AsBreakExpr(_) => Expr.BreakExpr
                 case AstExpr.AsContinueExpr(_) => Expr.ContinueExpr

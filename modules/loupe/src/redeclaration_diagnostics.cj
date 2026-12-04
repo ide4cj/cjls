@@ -4,7 +4,7 @@ import std.collection.*
 import calca.*
 import calca.macros.*
 import cjsyntax.{CjSyntaxNode, SyntaxKind}
-import cjsyntax.ast.{AnyHasName, FuncDecl, InitDecl, Name, Param, Pattern, VarDecl}
+import cjsyntax.ast.{AnyHasName, FuncDecl, InitDecl, Name, Param, Pattern, PropDecl, VarDecl}
 import ginkgo.SyntaxNodePtr
 import loupe.db.{AnalysisDatabase, SourceFile}
 import loupe.hir.*
@@ -92,6 +92,7 @@ func checkItemRedeclarations(
     enumName!: ?String = None
 ): Unit {
     let (_, ids) = syntaxOf(db, file) ?? return;
+    let properties = HashMap<String, Array<PropertyOverload>>()
     for (item in items) {
         // Opaque macro input and common/specific pairing do not establish two declarations.
         if (
@@ -130,6 +131,15 @@ func checkItemRedeclarations(
         let inPattern = HashSet<String>()
         for (name in names) {
             let text = name.text()
+            if (let Some(propTy) <- PropDecl.cast(node).flatMap { it => it.ty() }) {
+                let property = PropertyOverload(
+                    DefId(db, file, item.id),
+                    name,
+                    propTy,
+                    isStatic: item.has(Modifier.Static)
+                )
+                properties[text] = (properties.get(text) ?? []).concat([property])
+            }
             var message: ?String = None
             let repeatsBinding = !inPattern.add(text) && item.kind != ItemKind.PrimaryInit
             // The last conflicting declaration determines the message. Search backwards so a
@@ -172,6 +182,11 @@ func checkItemRedeclarations(
                         message = "function '${text}' has overload conflicts"
                     }
                 } else if (
+                    item.kind == ItemKind.Prop && other.kind == ItemKind.Prop && otherFile == file
+                ) {
+                    // A property's overload group checks every declaration against its first data type.
+                    continue
+                } else if (
                     let Some(owner) <- enumName && item.kind == ItemKind.EnumCtor &&
                         other.kind == ItemKind.EnumCtor
                 ) {
@@ -207,6 +222,9 @@ func checkItemRedeclarations(
             enumName: if (item.kind == ItemKind.Enum) { item.names.get(0) } else { None }
         )
     }
+    for ((_, group) in properties where group.size > 1) {
+        checkPropertyOverloads(db, group, found)
+    }
 }
 
 func sameOverload(db: AnalysisDatabase, left: DefId, right: DefId): Bool {
@@ -219,7 +237,8 @@ func sameOverload(db: AnalysisDatabase, left: DefId, right: DefId): Bool {
     let args =
         Array(a.generics.size) { index => Ty(db, ParamTy(GenericOwner.Declaration(left), index)) }
     let normalized = b.params.map { ty => substitute(db, ty, right, args) }
-    a.params == normalized && a.params.all { ty => declarationTypeKnown(db, ty) }
+    a.params == normalized && a.params.all { ty => declarationTypeKnown(db, ty) } &&
+        overloadModes(db, left) == overloadModes(db, right)
 }
 
 func declarationTypeKnown(db: AnalysisDatabase, ty: Ty): Bool {
@@ -313,9 +332,12 @@ func addLocalDeclaration(
                 .any {
                     other =>
                     if (node.kind == SyntaxKind.FuncDecl && other.kind == SyntaxKind.FuncDecl) {
-                        let a = localOverloadParams(db, file, node)
-                        let b = localOverloadParams(db, file, other)
-                        a.isSome() && a == b
+                        if (let Some((a, modesA)) <- localOverloadParams(db, file, node) &&
+                            let Some((b, modesB)) <- localOverloadParams(db, file, other)) {
+                            a == b && modesA == modesB
+                        } else {
+                            false
+                        }
                     } else {
                         true
                     }
@@ -334,7 +356,11 @@ func addLocalDeclaration(
     }
 }
 
-func localOverloadParams(db: AnalysisDatabase, file: ItemFile, node: CjSyntaxNode): ?Array<Ty> {
+func localOverloadParams(
+    db: AnalysisDatabase,
+    file: ItemFile,
+    node: CjSyntaxNode
+): ?(Array<Ty>, Array<OverloadTypeMode>) {
     let function = FuncDecl.cast(node) ?? return None
     if (function.typeParamList().isSome()) {
         return None
@@ -349,7 +375,7 @@ func localOverloadParams(db: AnalysisDatabase, file: ItemFile, node: CjSyntaxNod
     let ty = inferBody(db, def)[local] ?? return None
     match (ty.kind(db)) {
         case FuncTy(params, _, _) where params.all { param => declarationTypeKnown(db, param) } =>
-            params
+            (params, overloadModesOf(db, def, node))
         case _ => None
     }
 }
