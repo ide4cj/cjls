@@ -39,18 +39,20 @@ class ModalSyntaxTest {
     func aCompactModalAssignmentKeepsTheInitializerAndReparses(): Unit {
         // arrange
         let text = "main() { let x: Int64 @ local!=1 }"
-        let at = text.indexOf("!").getOrThrow()
+        let at =
+            text.indexOf("!").getOrThrow { IllegalStateException("fixture needs a mode suffix") }
 
         // act
         let initial = parse(text)
         let edited = reparse(initial, TextRange(at, at + 1), "?")
+        let tokens = tokenize(text)
 
         // assert
         @Expect(initial.errors.isEmpty())
         @Expect(sexp(text).contains("(TypeMode @ local !)) = (Literal 1)"))
         @Expect(edited, parse(text.replace("!", "?")))
         @Expect(edited.errors.isEmpty())
-        @Expect(tokenize(text).kind(tokenize(text).size - 4), BangEq)
+        @Expect(tokens.kind(tokens.size - 4), BangEq)
     }
 
     @TestCase
@@ -69,7 +71,12 @@ class ModalSyntaxTest {
     @TestCase[text in ["func f(this @local?) {}", "main(this) {}", "class C { C(this) {} }",
         "class C { static func f(this) {} }", "class C { static init(this) {} }"]]
     func anExplicitReceiverBelongsToAnInstanceMember(text: String): Unit {
+        // arrange: the table supplies the declaration
+
+        // act
         let parsed = parse(text)
+
+        // assert
 
         @Expect(parsed.syntaxNode().text(), text)
         @Assert(parsed.errors.size, 1)

@@ -136,7 +136,7 @@ func checkItemRedeclarations(
                     DefId(db, file, item.id),
                     name,
                     propTy,
-                    item.has(Modifier.Static)
+                    isStatic: item.has(Modifier.Static)
                 )
                 properties[text] = (properties.get(text) ?? []).concat([property])
             }

@@ -116,7 +116,7 @@ class BinaryItemTreeTest {
     }
 
     @TestCase
-    func ordinaryArrayMembersKeepTheirBinaryDeclarationsAcrossSdkVersions() {
+    func ordinaryArrayMembersKeepTheirBinaryDeclarationsAcrossSdkVersions(): Unit {
         // arrange
         let db = AnalysisDatabase()
         let pkg = binaryPackage(db, "std.core", stdCjo("std.core"))

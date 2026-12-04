@@ -38,7 +38,7 @@ func code(text: String): String {
 @Test
 class FormatTest {
     @TestCase
-    func modalSignaturesKeepTheReceiverAndTypeSuffixes() {
+    func modalSignaturesKeepTheReceiverAndTypeSuffixes(): Unit {
         check(
             "class C {func get(this @local?,x:String @~local):String @local! {exclave {x}}}",
             "class C {\n    func get(this @local?, x: String @~local): String @local! {\n        exclave {\n            x\n        }\n    }\n}\n"

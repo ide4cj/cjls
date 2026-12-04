@@ -502,7 +502,7 @@ class BinaryLowerer {
             [],
             members.toArray(),
             isC: attributes.has(Attribute.C),
-            localApi: localApi(decl, info)
+            baseLocalApi: localApi(decl, info)
         )
     }
 
@@ -542,7 +542,7 @@ class BinaryLowerer {
             }
             if (let Some(local) <- localFunctionTypes.get(at)) {
                 if (local) {
-                    localFunctionTypes[index] = true;
+                    localFunctionTypes[index] = true
                     return true
                 }
                 continue

@@ -138,7 +138,7 @@ func pathModes(
 }
 
 struct PropertyOverload {
-    PropertyOverload(let id: DefId, let name: Name, let ty: Type, let isStatic: Bool) {}
+    PropertyOverload(let id: DefId, let name: Name, let ty: Type, let isStatic!: Bool) {}
 }
 
 /** cjc's CheckPropRedefinition shares one data type across the group and keeps the first property of each mode. */

@@ -145,14 +145,16 @@ struct ModifierInfo {
 struct DeclContext {
     DeclContext(let scope: Scope, let mods: ModifierInfo, let annotated: Bool) {}
 
-    func allowsReceiver(): Bool {
-        !mods.isStatic &&
-            (
-                scope == InClassBody || scope == InStructBody || scope == InInterfaceBody ||
-                    scope == InExtendBody ||
-                    scope == InEnumBody ||
-                    scope == InMacroInput
-            )
+    prop allowsReceiver: Bool {
+        get() {
+            !mods.isStatic &&
+                (
+                    scope == InClassBody || scope == InStructBody || scope == InInterfaceBody ||
+                        scope == InExtendBody ||
+                        scope == InEnumBody ||
+                        scope == InMacroInput
+                )
+        }
     }
 
     /**
@@ -463,7 +465,7 @@ func funcDecl(p: P, m: Marker, ctx: DeclContext): Unit {
     }
     p.bump(FuncKw)
     funcName(p, ctx.mods.isOperator)
-    functionRest(p, ctx.bodyOptional(), receiver: ctx.allowsReceiver())
+    functionRest(p, bodyOptional: ctx.bodyOptional(), receiver: ctx.allowsReceiver)
     m.complete(p, FuncDecl)
 }
 
@@ -526,20 +528,20 @@ func funcName(p: P, isOperator: Bool): Unit {
     m.complete(p, Name)
 }
 
-func paramLists(p: P, receiver: Bool): Unit {
+func paramLists(p: P, receiver!: Bool): Unit {
     if (!p.at(LParen)) {
         p.error("expected '('")
         return
     }
     while (p.at(LParen)) {
-        paramList(p, true, receiver: receiver)
+        paramList(p, typed: true, receiver: receiver)
     }
 }
 
 /**
  * `(params)`; a setter's `(v)` alone takes no type.
  */
-func paramList(p: P, typed: Bool, receiver!: Bool = false): Unit {
+func paramList(p: P, typed!: Bool, receiver!: Bool = false): Unit {
     let m = p.start()
     p.bump(LParen)
     if (typed && p.at(ThisKw)) {
@@ -825,7 +827,7 @@ func propBody(p: P): Unit {
         if (p.at(Ident)) {
             p.bump(Ident)
             while (p.at(LParen)) {
-                paramList(p, false)
+                paramList(p, typed: false)
             }
             if (p.at(LBrace)) { block(p) } else { p.error("expected '{'") }
             a.complete(p, PropAccessor)
@@ -841,44 +843,44 @@ func propBody(p: P): Unit {
 func initDecl(p: P, m: Marker, ctx: DeclContext): Unit {
     p.bump(InitKw)
     // A constructor of a mirror type has no body, which only the type's annotations tell.
-    functionRest(p, true, receiver: ctx.allowsReceiver())
+    functionRest(p, bodyOptional: true, receiver: ctx.allowsReceiver)
     m.complete(p, InitDecl)
 }
 
 func finalizerDecl(p: P, m: Marker, ctx: DeclContext): Unit {
     p.bump(Tilde)
     p.bump(InitKw)
-    functionRest(p, true, receiver: ctx.allowsReceiver())
+    functionRest(p, bodyOptional: true, receiver: ctx.allowsReceiver)
     m.complete(p, FinalizerDecl)
 }
 
 func primaryInitDecl(p: P, m: Marker): Unit {
     name(p)
-    functionRest(p, true)
+    functionRest(p, bodyOptional: true)
     m.complete(p, PrimaryInitDecl)
 }
 
 func mainDecl(p: P, m: Marker, ctx: DeclContext): Unit {
     p.bump(MainKw)
-    functionRest(p, ctx.annotated)
+    functionRest(p, bodyOptional: ctx.annotated)
     m.complete(p, MainDecl)
 }
 
 func macroDecl(p: P, m: Marker, ctx: DeclContext): Unit {
     p.bump(MacroKw)
     expectName(p)
-    functionRest(p, ctx.annotated)
+    functionRest(p, bodyOptional: ctx.annotated)
     m.complete(p, MacroDecl)
 }
 
 /**
  * What follows the name of a function-like declaration.
  */
-func functionRest(p: P, bodyOptional: Bool, receiver!: Bool = false): Unit {
+func functionRest(p: P, bodyOptional!: Bool, receiver!: Bool = false): Unit {
     if (p.at(Lt)) {
         typeParamList(p)
     }
-    paramLists(p, receiver)
+    paramLists(p, receiver: receiver)
     if (p.at(Colon)) {
         retType(p)
     }

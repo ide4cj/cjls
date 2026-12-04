@@ -185,6 +185,7 @@ let KINDS: Array<String> =
  * How many kinds 1.0 numbered before its `ILLEGAL`, as `Tokens.inc` of cangjie_compiler's tag v1.0.5 lists them.
  */
 const KINDS_OF_1_0 = 156
+const KINDS_BEFORE_LOCAL_MODE = 165
 
 /**
  * cjc's `TokenKind` numbers by name: as an SDK lists them in its `include/cangjie/Lex/Tokens.inc`, a kind's number
@@ -276,12 +277,12 @@ public class TokenNumbers {
             )
         }
         // November 10 was the first nightly whose Tokens.inc included EXCLAVE and DEMODE.
-        let alpha = "1.3.0-alpha."
+        const ALPHA = "1.3.0-alpha."
         let olderNightly =
-            version.indexOf(alpha).map { at => version[(at + alpha.size)..] < "20261110001016" } ??
+            version.indexOf(ALPHA).map { at => version[(at + ALPHA.size)..] < "20261110001016" } ??
                 false
         if ((major == 1 && (minor == 1 || minor == 2)) || olderNightly) {
-            return TokenNumbers(KINDS[..165])
+            return TokenNumbers(KINDS[..KINDS_BEFORE_LOCAL_MODE])
         }
         if (major > 1 || (major == 1 && minor >= 1)) {
             return TokenNumbers(KINDS)

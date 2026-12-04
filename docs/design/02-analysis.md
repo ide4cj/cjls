@@ -322,7 +322,8 @@ Nothing a candidate wrote is ever in an `InferenceResult` (D63).
 
 For an ordinary call, local-only SDK overloads are ineligible. A definitely-local
 receiver or a local parameter or result of a function type (including a nested
-callback) requires local mode. A maybe-local receiver remains eligible when no
+callback) requires local mode. A parameter under `@When` contributes this
+restriction only in builds that include it (A33). A maybe-local receiver remains eligible when no
 exact receiver fits. After checking arguments, prefer the ordinary receiver at
 the same scope level. Apply the same receiver preference to readable properties.
 The binary item tree retains the declarations and their identities for navigation.

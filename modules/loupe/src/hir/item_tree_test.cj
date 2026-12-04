@@ -34,8 +34,9 @@ func idsOf(text: String): Array<ItemId> {
 @Test
 class ItemTreeTest {
     @TestCase
-    func localApiDependsOnReceiverAndSignatureModes() {
-        let tree = treeOf(
+    func localApiDependsOnReceiverAndSignatureModes(): Unit {
+        // arrange
+        let source =
             #"
             class C {
                 func plain(this @~local) { let x: String @local! = "" }
@@ -47,9 +48,12 @@ class ItemTreeTest {
                 prop fullProp: String @local! { get() { "" } }
                 prop fn: (String @local!) -> String { get() { { x => x } } }
             }
-        "#
-        )
-        let actual = tree.items[0].members.map { item => item.localApi }
+            "#
+
+        // act
+        let actual = treeOf(source).items[0].members.map { item => item.localApi }
+
+        // assert
         @Expect(actual, [
             OrdinaryApi, MaybeLocalReceiver, RequiresLocalMode, RequiresLocalMode,
             RequiresLocalMode, MaybeLocalReceiver, RequiresLocalMode, RequiresLocalMode

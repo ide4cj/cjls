@@ -119,19 +119,33 @@ class TokenNumbersTest {
 
     @TestCase
     func cjlssOwnTableNumbersTheKindsAsTheSdksTokensIncDoes(): Unit {
-        // act: the pinned nightly's, whatever its version (D104)
-        let numbers = TokenNumbers
-            .builtin("Cangjie Compiler: 1.3.0-alpha.20261203001009 (cjnative)")
-            .getOrThrow()
+        // arrange
+        let version = String.fromUtf8(File.readFrom(Path(".cangjie-version"))).trimAscii()
+        let expected = sdkNumbers().names
+
+        // act
+        let numbers =
+            TokenNumbers
+                .builtin(version)
+                .getOrThrow { IllegalStateException("missing token table for ${version}") }
 
         // assert
-        @Expect(numbers.names, sdkNumbers().names)
+        @Expect(numbers.names, expected)
     }
 
     @TestCase[version in ["1.2.0", "1.3.0-alpha.20261109001016"]]
-    func earlierSdksSendModalWordsAsIdentifiers(version: String) {
-        let numbers = TokenNumbers.builtin(version).getOrThrow()
-        for (kind in ["EXCLAVE", "DEMODE"]) {
+    func earlierSdksSendModalWordsAsIdentifiers(version: String): Unit {
+        // arrange
+        let kinds = ["EXCLAVE", "DEMODE"]
+
+        // act
+        let numbers =
+            TokenNumbers
+                .builtin(version)
+                .getOrThrow { IllegalStateException("expected a supported SDK") }
+
+        // assert
+        for (kind in kinds) {
             @Expect(numbers.numberOf(kind), numbers.numberOf("IDENTIFIER"))
         }
         @Expect(numbers.names.size, 165)

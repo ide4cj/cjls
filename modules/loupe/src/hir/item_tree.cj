@@ -183,8 +183,16 @@ public struct Item {
          * Whether the declaration has the built-in `@C` annotation, distinct from a macro call.
          */
         public let isC!: Bool = false,
-        public let localApi!: LocalApi = OrdinaryApi
+        let baseLocalApi!: LocalApi = OrdinaryApi,
+        let localParamConditions!: Array<CfgExpr> = []
     ) {}
+
+    /** In the unfiltered tree every written parameter contributes to the signature. */
+    public prop localApi: LocalApi {
+        get() {
+            if (localParamConditions.isEmpty()) { baseLocalApi } else { RequiresLocalMode }
+        }
+    }
 
     public prop kind: ItemKind {
         get() {
@@ -279,6 +287,8 @@ private func lowerItems(decls: Iterator<Decl>, ids: ItemIdMap): Array<Item> {
             let paramMacros =
                 paramMacroCallsOf(item.decl.syntax)
                     .map { chain => chain.map { call => macroName(call) } }
+            let conditions = ArrayList<CfgExpr>()
+            let api = sourceLocalApi(item.decl, conditions)
             Item(
                 idOf(ids, item.decl.syntax),
                 namesOf(item.decl),
@@ -287,7 +297,8 @@ private func lowerItems(decls: Iterator<Decl>, ids: ItemIdMap): Array<Item> {
                 lowerItems(item.members(), ids),
                 condition: conditionOf(outermost),
                 paramMacros: paramMacros,
-                localApi: sourceLocalApi(item.decl),
+                baseLocalApi: api,
+                localParamConditions: conditions.toArray(),
                 isC: item
                     .decl
                     .annotations()
@@ -309,18 +320,24 @@ private func lowerItems(decls: Iterator<Decl>, ids: ItemIdMap): Array<Item> {
  * Availability to an ordinary caller depends on the signature alone. In particular a mode
  * inside a default argument or function body does not change the declaration's overload set.
  */
-private func sourceLocalApi(decl: Decl): LocalApi {
+private func sourceLocalApi(decl: Decl, conditions: ArrayList<CfgExpr>): LocalApi {
     match (decl) {
-        case Decl.AsFuncDecl(fn) => functionLocalApi(fn.paramLists(), fn.retType())
-        case Decl.AsInitDecl(init_) => functionLocalApi(init_.paramLists(), init_.retType())
-        case Decl.AsPrimaryInitDecl(init_) => functionLocalApi(init_.paramLists(), init_.retType())
+        case Decl.AsFuncDecl(fn) => functionLocalApi(fn.paramLists(), fn.retType(), conditions)
+        case Decl.AsInitDecl(init_) =>
+            functionLocalApi(init_.paramLists(), init_.retType(), conditions)
+        case Decl.AsPrimaryInitDecl(init_) =>
+            functionLocalApi(init_.paramLists(), init_.retType(), conditions)
         case Decl.AsPropDecl(prop_) => valueLocalApi(prop_.ty())
         case Decl.AsVarDecl(var_) => valueLocalApi(var_.ty())
         case _ => OrdinaryApi
     }
 }
 
-private func functionLocalApi(lists: Iterator<ParamList>, result: ?RetType): LocalApi {
+private func functionLocalApi(
+    lists: Iterator<ParamList>,
+    result: ?RetType,
+    conditions: ArrayList<CfgExpr>
+): LocalApi {
     if (result.flatMap { ret => ret.ty() }.map { ty => hasLocalMode(ty.syntax) } ?? false) {
         return RequiresLocalMode
     }
@@ -329,10 +346,12 @@ private func functionLocalApi(lists: Iterator<ParamList>, result: ?RetType): Loc
         if (let Some(mode) <- list.receiver().flatMap { param => param.mode() }) {
             receiver = receiverLocalApi(mode)
         }
-        if (
-            list.params().any { param => param.ty().map { ty => hasLocalMode(ty.syntax) } ?? false }
+        for (
+            param in list.writtenParams() where param.ty().map { ty => hasLocalMode(ty.syntax) } ??
+                false
         ) {
-            return RequiresLocalMode
+            let condition = conditionOf(param.syntax) ?? return RequiresLocalMode
+            conditions.add(condition)
         }
     }
     receiver
