@@ -6,11 +6,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1794741650,
-        "narHash": "sha256-oz1vVDTPCjLUP7w5TES6th1O2T6jHHgV5BDbdjGZivU=",
+        "lastModified": 1796680042,
+        "narHash": "sha256-SKrGb5k0H3lnfEmFOTjj1uB9mUBlXQ5Pe08eQy9etes=",
         "owner": "ide4cj",
         "repo": "cangjie-nix",
-        "rev": "b2a588dcff4a9f52f5b73b6c2250a930f82ab1dd",
+        "rev": "67a496526c216a2b72ce838f644dc570fade8a8a",
         "type": "github"
       },
       "original": {
