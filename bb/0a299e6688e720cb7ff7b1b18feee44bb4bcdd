@@ -1,0 +1,33 @@
+.cangjie-sha256
+  s_dff3b9578de85b::t_8543f09d1e6846 13-18
+.cangjie-version
+  s_dff3b9578de85b::t_bb5597396cb3b9 1
+docs/sdk-issues.md
+  s_dff3b9578de85b::t_26ebd1a86efd05 57,59,74
+flake.lock
+  s_dff3b9578de85b::t_30f7bf2f296543 9-10,13
+modules/cjo/cjo_format.toml
+  s_dff3b9578de85b::t_5c12ada93a27f8 2
+modules/macro_server/macro_msg_format.toml
+  s_dff3b9578de85b::t_13c4da5c129837 3
+modules/project_model/src/sdk_window_generated.cj
+  s_dff3b9578de85b::t_0606bcfcddbac1 6
+tests/corpora/fetch.py
+  s_dff3b9578de85b::t_6ac4686e7e5eed 40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bb0a299e6688e720cb7ff7b1b18feee44bb4bcdd",
+  "prompts": {},
+  "sessions": {
+    "s_dff3b9578de85b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a283e1-cb34-7d62-b270-09a805891234",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Dmitrii Chizha <chizha.dmitrii@huawei.com>"
+    }
+  }
+}
