@@ -1,0 +1,14 @@
+flake.lock
+  h_1c110ea213c52a 9-10,13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "31437c601b04014ad555fec9cb4f82e4c45f791d",
+  "prompts": {},
+  "humans": {
+    "h_1c110ea213c52a": {
+      "author": "Dmitrii Chizha <chizha.dmitrii@huawei.com>"
+    }
+  }
+}
