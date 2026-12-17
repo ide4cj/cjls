@@ -54,9 +54,9 @@ or a passing ordinary test run alone does not establish an SDK fix.
 | [K28](#k28) | Macro server reuses conflicting loaded package code | Known risk; no automatic restart on library switches |
 | [K29](#k29) | `-O2` loses exception subtype with `getOrThrow` and string interpolation | Match the optional manifest and throw directly |
 
-## December 3 nightly recheck
+## December 17 nightly recheck
 
-Focused probes on Linux x86_64 with `1.3.0-alpha.20261203001009` reproduced the
+Focused probes on Linux x86_64 with `1.3.0-alpha.20261217001009` reproduced the
 following defects. Other entries retain their last recorded verification.
 
 | ID | Probe and result |
@@ -71,7 +71,7 @@ following defects. Other entries retain their last recorded verification.
 | [K27](#k27) | Lexing `>=> >=> >>` returned `GT DOUBLE_ARROW GE GT RSHIFT`. The second pair still requires the test-oracle workaround. |
 | [K29](#k29) | The checked-in reproducer caught `ProbeException` at `-O0` (exit 0) and base `Exception` at `-O2` (exit 1). |
 
-The original [K13](#k13) macOS arm64 retention probe passed on this nightly.
+The original [K13](#k13) macOS arm64 retention probe passed on the December 3 nightly.
 The separate macOS GC-root crash in [#466](https://github.com/ide4cj/cjls/issues/466)
 remains open. The compiler backend also changed how it
 [keeps stack-object pointees live at safepoints](https://github.com/cangjielanguage/llvm-project/commit/9a1458617061);
