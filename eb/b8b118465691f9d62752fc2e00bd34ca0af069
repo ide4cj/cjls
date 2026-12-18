@@ -1,0 +1,50 @@
+modules/loupe/src/hir/binary_test.cj
+  s_00df94f4572d8f::t_45bea0c2f81c53 123-125
+modules/cjsyntax/src/grammar_exprs.cj
+  s_00df94f4572d8f::t_45bea0c2f81c53 356-357
+  s_00df94f4572d8f::t_6b802050c638e6 322-330,355,458
+modules/loupe/src/redeclaration_modes.cj
+  s_00df94f4572d8f::t_45bea0c2f81c53 149-152
+  s_00df94f4572d8f::t_5a814becedc1c2 3-6,10-21,43-46,56-58,65-67,75,96-99,125-128,172-174
+modules/cjsyntax/README.md
+  s_00df94f4572d8f::t_45bea0c2f81c53 26-29
+modules/loupe/src/hir/infer.cj
+  s_00df94f4572d8f::t_45bea0c2f81c53 3660-3661
+  s_00df94f4572d8f::t_a362c4934db50b 2960,3412,3517,3554-3557,3704,4390-4392
+modules/loupe/src/hir/signature_types.cj
+  s_00df94f4572d8f::t_45bea0c2f81c53 686-690,756,802-803,825,957-961
+  s_00df94f4572d8f::t_e8dc61eeac03ac 149-154,388,436,455,684-685
+modules/loupe/src/hir/call_resolution_test.cj
+  s_00df94f4572d8f::t_7162da0c468e38 52,78-82
+  s_00df94f4572d8f::t_55a3b771bc310a 6,39-51,53-77,83-118,157
+docs/design/02-analysis.md
+  s_00df94f4572d8f::t_45bea0c2f81c53 325-327,330-331
+modules/cjsyntax/src/grammar_types.cj
+  s_00df94f4572d8f::t_5578b5ac13df9e 24-26,45-47,56-58
+modules/cjsyntax/src/lexer.cj
+  s_00df94f4572d8f::t_2e0dbfdda0bedc 18,21-23,25,60,256,270-273
+modules/cjsyntax/src/parser_test.cj
+  s_00df94f4572d8f::t_5713acb4c114c0 10-38,42,54,59,64,70,72,75,77,81-82,90,93,97,117,120,124-125
+modules/loupe/src/hir/binary.cj
+  s_00df94f4572d8f::t_e8c801a0ef68ac 509-512,524-529
+modules/loupe/src/hir/item_tree.cj
+  s_00df94f4572d8f::t_3bc86b7cd3edb5 138-142,146-163,172,210-213,352,359-361,386-388,399-401,411-413
+modules/loupe/src/hir/members.cj
+  s_00df94f4572d8f::t_abe04e6193f7e9 404-407
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ebb8b118465691f9d62752fc2e00bd34ca0af069",
+  "prompts": {},
+  "sessions": {
+    "s_00df94f4572d8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2842b-ff8d-7252-82ef-3b4c526ba0a5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Dmitrii Chizha <chizha.dmitrii@huawei.com>"
+    }
+  }
+}
