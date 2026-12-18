@@ -151,7 +151,9 @@ let SIMPLE_KINDS: Array<(SyntaxKind, String)> =
         (AsKw, "AS"),
         (CommonKw, "COMMON"),
         (SpecificKw, "SPECIFIC"),
-        (FeaturesKw, "FEATURES")
+        (FeaturesKw, "FEATURES"),
+        (ExclaveKw, "EXCLAVE"),
+        (DemodeKw, "DEMODE")
     ]
 
 let SIMPLE_KIND_NAMES: HashMap<SyntaxKind, String> = HashMap<SyntaxKind, String>(SIMPLE_KINDS)

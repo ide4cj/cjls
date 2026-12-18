@@ -26,7 +26,9 @@ If SDK token kinds change, update `KINDS` in [token_numbers.cj](src/token_number
 from `include/cangjie/Lex/Tokens.inc`; `TokenNumbersTest` checks this fallback
 against the selected SDK. Prefer the SDK's own file when available. The built-in
 table supports archives without it; 1.0 uses its first 156 kinds plus `ILLEGAL`,
-with newer contextual keywords sent as identifiers (D95, D104).
+with newer contextual keywords sent as identifiers (D95, D104). For SDKs
+without headers, the fallback uses the two additional `EXCLAVE` and `DEMODE`
+kinds starting at nightly `1.3.0-alpha.20261110001016`.
 
 ## Wire and process constraints
 

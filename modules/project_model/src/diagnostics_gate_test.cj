@@ -55,10 +55,18 @@ func declaredPackageOf(file: Path): ?String {
 
 /**
  * What std's sources are analyzed under by the gate on every host, as `std_diagnostics_known.txt` is
- * written: Linux on x86_64. `@When` picks which of std's twins are read.
+ * written: Linux on x86_64. The December SDK ships the local-mode APIs (including
+ * std.ast's EXCLAVE and DEMODE). Select the same side of std's conditional declarations.
  */
 let STD_GATE_CFG = Cfg(
-    [("os", "Linux"), ("arch", "x86_64"), ("env", "gnu"), ("backend", "cjnative"), ("test", "true")]
+    [
+        ("os", "Linux"),
+        ("arch", "x86_64"),
+        ("env", "gnu"),
+        ("backend", "cjnative"),
+        ("test", "true"),
+        ("local_mode_api", "on")
+    ]
 )
 
 /**

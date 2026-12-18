@@ -103,6 +103,84 @@ class RedeclarationDiagnosticsTest {
     }
 
     @TestCase
+    func receiverAndParameterModesParticipateInOverloadIdentity(): Unit {
+        checkDiagnostics(
+            #"
+            class C {
+                init() {}
+                init(this @local!) {}
+                init(this @local?) {}
+                func f() {}
+                func f(this @~local) {}
+            //       ^ error: function 'f' has overload conflicts
+                func f(this @local!) {}
+                func f(this @local?) {}
+                func f(this @local?) {}
+            //       ^ error: function 'f' has overload conflicts
+            }
+            func use(x: Int64) {}
+            func use(x: Int64 @local!) {}
+            func use(x: Int64 @local?) {}
+            func use(x: Int64 @local?) {}
+            //   ^^^ error: function 'use' has overload conflicts
+            func make(): Int64 { 1 }
+            func make(): Int64 @local! { 2 }
+            //   ^^^^ error: function 'make' has overload conflicts
+            "#
+        )
+    }
+
+    @TestCase
+    func disabledParametersContributeNoModeToTheSignature(): Unit {
+        checkDiagnostics(
+            #"
+            //- /main.cj cfg=os:Linux
+            func f(@When[os == "Windows"] ignored: Int64 @local!, x: Int32) {}
+            //     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ hint: code is inactive due to @When: os is "Linux"
+            func f(x: Int32) {}
+            //   ^ error: function 'f' has overload conflicts
+            "#
+        )
+    }
+
+    @TestCase
+    func callbackModesKeepTheirParameterPositionsAndAliasSubstitutions(): Unit {
+        checkDiagnostics(
+            #"
+            type Callback<T> = (T @local?, T) -> Unit
+            func apply(cb: Callback<Int64>) {}
+            func apply(cb: (Int64, Int64 @local?) -> Unit) {}
+            func apply(cb: ((Int64 @local?, Int64) -> Unit)) {}
+            //   ^^^^^ error: function 'apply' has overload conflicts
+            func apply(cb: (Int64 @local?, Int64) -> Unit @local?) {}
+            "#
+        )
+    }
+
+    @TestCase
+    func propertiesCanOverloadOnlyByMode(): Unit {
+        checkDiagnostics(
+            #"
+            class C {
+                prop value: Int64 { get() { 1 } }
+                prop value: Int64 @local! { get() { 2 } }
+                prop value: Int64 @local? { get() { 3 } }
+                prop value: Int64 @~local { get() { 4 } }
+            //       ^^^^^ error: redefinition of declaration 'value'
+                prop value: Bool @local! { get() { true } }
+            //       ^^^^^ error: overloaded instance property must be of the same data type
+                static prop count: Int64 { get() { 1 } }
+            //              ^^^^^ error: static property cannot be overloaded
+                prop count: Int64 @local? { get() { 2 } }
+                prop callback: ((Int64 @local?) -> Unit) { get() { {_ => } } }
+                prop callback: ((Int64 @local!) -> Unit) @local? { get() { {_ => } } }
+            //       ^^^^^^^^ error: overloaded instance property must be of the same data type
+            }
+            "#
+        )
+    }
+
+    @TestCase
     func staticAndInstanceOverloadsCannotMix(): Unit {
         checkDiagnostics(
             #"

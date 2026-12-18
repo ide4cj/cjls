@@ -176,13 +176,16 @@ let KINDS: Array<String> =
         "HANDLE",
         "ILLEGAL",
         "DOUBLE_COLON",
-        "FEATURES"
+        "FEATURES",
+        "EXCLAVE",
+        "DEMODE"
     ]
 
 /**
  * How many kinds 1.0 numbered before its `ILLEGAL`, as `Tokens.inc` of cangjie_compiler's tag v1.0.5 lists them.
  */
 const KINDS_OF_1_0 = 156
+const KINDS_BEFORE_LOCAL_MODE = 165
 
 /**
  * cjc's `TokenKind` numbers by name: as an SDK lists them in its `include/cangjie/Lex/Tokens.inc`, a kind's number
@@ -204,6 +207,11 @@ public class TokenNumbers {
         this.names = names
         for (i in 0..names.size) {
             numbers.add(names[i], UInt8(i))
+        }
+        // A pre-modal SDK lexes these contextual keywords as ordinary identifiers.
+        if (let Some(ident) <- numbers.get("IDENTIFIER")) {
+            numbers.addIfAbsent("EXCLAVE", ident)
+            numbers.addIfAbsent("DEMODE", ident)
         }
         for ((kind, other) in sentAs) {
             if (let Some(number) <- numbers.get(other)) {
@@ -267,6 +275,14 @@ public class TokenNumbers {
                 KINDS[..KINDS_OF_1_0].concat(["ILLEGAL"]),
                 sentAs: added.map { kind => (kind, "IDENTIFIER") }
             )
+        }
+        // November 10 was the first nightly whose Tokens.inc included EXCLAVE and DEMODE.
+        const ALPHA = "1.3.0-alpha."
+        let olderNightly =
+            version.indexOf(ALPHA).map { at => version[(at + ALPHA.size)..] < "20261110001016" } ??
+                false
+        if ((major == 1 && (minor == 1 || minor == 2)) || olderNightly) {
+            return TokenNumbers(KINDS[..KINDS_BEFORE_LOCAL_MODE])
         }
         if (major > 1 || (major == 1 && minor >= 1)) {
             return TokenNumbers(KINDS)

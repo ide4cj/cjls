@@ -98,7 +98,7 @@ private func bindingOf(lspName: String, v: FtValue): TypeBinding {
     match (key) {
         case "rename" => Owned(targetOf(lspName, key, data))
         case "alias" => Aliased(targetOf(lspName, key, data))
-        case "extern" => Extern(targetOf(lspName, key, data), declared ?? [])
+        case "extern" => TypeBinding.Extern(targetOf(lspName, key, data), declared ?? [])
         case "skip" where data.asBool() => Skipped
         case _ => throw v.error("unknown field \"${key}\"")
     }

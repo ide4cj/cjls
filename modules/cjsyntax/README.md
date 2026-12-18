@@ -19,7 +19,14 @@ Important ambiguities live in the source and regression tests:
   operators. Type arguments are speculative: failed parses rewind, and a
   comma-separated expression context applies the compiler's follower rule so
   `f(a < b, c > d)` remains two comparisons.
-- Contextual keywords become identifiers where names are allowed. Builtin
+- A type suffix `@local!`, `@local?` or `@~local` wraps the complete type,
+  including an optional prefix. An explicit `this` receiver is separate from
+  the ordinary parameters. The compiler's macro lexer keeps a joint `!=`
+  token, while the parser splits it in a compact declaration like `T @local!=v`.
+- Contextual keywords become identifiers where names are allowed. A same-line
+  `exclave { x => x }` with an explicit lambda header calls a function named
+  `exclave`. Without a header the same-line block is an exclave expression.
+  A line break before the brace starts a separate statement. Builtin
   annotation names distinguish annotations from macro calls. String
   interpolations are lexed in pieces so their contents parse as code.
 

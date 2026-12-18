@@ -105,6 +105,13 @@ public enum Attribute {
     | DoesNotThrow
     | ObjCExportRegistryCompanion
     | ObjCExportMovedMemberProxy
+    | ArkTS
+    | ArkTSFunctionWrapper
+    | ArkTSClassWrapper
+    | ArkTSWriteOnlyProp
+    | ArkTSInterfaceWrapper
+    | ArkTSLowered
+    | ArkTSHasThis
 
     /**
      * The bit it is stored at.
@@ -209,6 +216,13 @@ public enum Attribute {
                 case Attribute.DoesNotThrow => 94
                 case Attribute.ObjCExportRegistryCompanion => 95
                 case Attribute.ObjCExportMovedMemberProxy => 96
+                case Attribute.ArkTS => 97
+                case Attribute.ArkTSFunctionWrapper => 98
+                case Attribute.ArkTSClassWrapper => 99
+                case Attribute.ArkTSWriteOnlyProp => 100
+                case Attribute.ArkTSInterfaceWrapper => 101
+                case Attribute.ArkTSLowered => 102
+                case Attribute.ArkTSHasThis => 103
             }
         }
     }

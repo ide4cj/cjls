@@ -37,7 +37,7 @@ SUITES = {
     # cangjie_runtime the nightly in .cangjie-version was built from, as its release notes name it
     "cangjie_runtime": (
         "https://github.com/cangjie-bot/cangjie_runtime",
-        "90b55fc250e2b9ef4403a6ba57e42f46a1423c36",
+        "35b30ac426969fc7d9a4887f1d227178d122a46b",
         ["/LICENSE", "/stdlib/libs/std/"],
     ),
     # a workspace of others' written on its macros, which macro_host builds and expands as the server does

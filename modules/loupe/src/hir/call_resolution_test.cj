@@ -3,6 +3,7 @@ package loupe.hir
 import std.collection.*
 import std.unittest.*
 import std.unittest.testmacro.*
+import rope.Rope
 import loupe.db.AnalysisDatabase
 import loupe.fixture.*
 
@@ -35,6 +36,86 @@ private func callsNamed(hir: Body, inferred: InferenceResult, name: String): Arr
 
 @Test
 class CallResolutionTest {
+    @TestCase[ordinaryFirst in [true, false]]
+    func callingAValuePrefersTheOrdinaryOperatorReceiver(ordinaryFirst: Bool): Unit {
+        // arrange
+        const ORDINARY = "operator func ()(x: Int64): Bool { false }"
+        const MAYBE = "operator func ()(this @local?, x: Int64): Bool { true }"
+        let first = if (ordinaryFirst) { ORDINARY } else { MAYBE }
+        let second = if (ordinaryFirst) { MAYBE } else { ORDINARY }
+        let (db, def, hir) = callResolutionFixture(
+            """
+            package m
+            class Functor {
+                ${first}
+                ${second}
+            }
+            func test(f: Functor): Bool { f(1) }
+            """
+        )
+
+        // act
+        let calls = callsNamed(hir, inferBody(db, def), "f")
+
+        // assert
+        @Assert(calls.size, 1)
+        let selected = calls[0].decl.getOrThrow { IllegalStateException("expected operator ()") }
+        @Expect(itemOf(db, selected)?.localApi, Some(OrdinaryApi))
+    }
+
+    @TestCase
+    func aCallbackAliasKeepsItsModesThroughSubstitution(): Unit {
+        // arrange
+        const SOURCE =
+            """
+            package m
+            type Callback<T> = (T @local?) -> Unit
+            type Action = Callback<Int64>
+            func pick(cb: Action) {}
+            func test(cb: (Int64) -> Unit): Unit { pick(cb) }
+            """
+        let (db, def, hir) = callResolutionFixture(SOURCE)
+        let file =
+            match (def.file(db)) {
+                case Source(file) => file
+                case _ => throw IllegalStateException("expected a source declaration")
+            }
+
+        // act
+        let calls = callsNamed(hir, inferBody(db, def), "pick")
+
+        // assert
+        @Assert(calls.size, 1)
+        @Expect(calls[0].outcome, CallResolutionOutcome.Unresolved)
+
+        // act: the data type stays identical, but the alias no longer requires local mode.
+        file.setText(db).to(Rope(SOURCE.replace(" @local?", "")))
+        let edited = callsNamed(body(db, def), inferBody(db, def), "pick")
+
+        // assert
+        @Assert(edited.size, 1)
+        @Expect(edited[0].outcome, CallResolutionOutcome.Resolved)
+    }
+
+    @TestCase
+    func aGlobalFunctionValueRequiresItsCallbackModes(): Unit {
+        // arrange
+        let (db, def, hir) = callResolutionFixture(
+            """
+            package m
+            let handler: (Int64 @local?) -> Unit = { x => }
+            func test(): Unit { handler(1) }
+            """
+        )
+
+        // act
+        let calls = callsNamed(hir, inferBody(db, def), "handler")
+
+        // assert
+        @Assert(calls.size, 1)
+        @Expect(calls[0].outcome, CallResolutionOutcome.Unresolved)
+    }
+
     @TestCase
     func explicitAndInferredSubstitutionsBelongToTheirDeclaration() {
         // arrange
@@ -58,6 +139,50 @@ class CallResolutionTest {
             @Expect(one.bindings[0].owner, GenericOwner.Declaration(one.decl.getOrThrow()))
             @Expect(one.bindings[0].index, 0)
         }
+    }
+
+    @TestCase
+    func aStringCallSelectsTheExactReceiverAmongOtherwiseIdenticalBinaryOverloads(): Unit {
+        // arrange
+        let (db, def, hir) = callResolutionFixture(
+            "package m\nfunc test(s: String): Bool { s.isEmpty() }"
+        )
+
+        // act
+        let calls = callsNamed(hir, inferBody(db, def), "isEmpty")
+
+        // assert
+        @Assert(calls.size, 1)
+        @Expect(calls[0].outcome, CallResolutionOutcome.Resolved)
+        let selected = calls[0].decl.getOrThrow { IllegalStateException("expected String.isEmpty") }
+        @Expect(itemOf(db, selected)?.localApi, Some(OrdinaryApi))
+    }
+
+    @TestCase[os in ["Linux", "Windows"]]
+    func onlyActiveModalParametersRestrictOrdinaryCalls(os: String): Unit {
+        // arrange
+        let argument = if (os == "Windows") { "1" } else { "" }
+        let (db, def, hir) = callResolutionFixture(
+            """
+            //- /main.cj cfg=os:${os}
+            package m
+            func pick(@When[os == "Windows"] x: Int64 @local!): Unit {}
+            func test(): Unit { pick(${argument}) }
+            """
+        )
+        let expected =
+            if (os == "Linux") {
+                CallResolutionOutcome.Resolved
+            } else {
+                CallResolutionOutcome.Unresolved
+            }
+
+        // act
+        let calls = callsNamed(hir, inferBody(db, def), "pick")
+
+        // assert
+        @Assert(calls.size, 1)
+        @Expect(calls[0].outcome, expected)
     }
 
     @TestCase

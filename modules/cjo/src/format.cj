@@ -24,6 +24,7 @@ public enum DeclKind {
     | TypeAliasDecl
     | GenericParamDecl
     | BuiltInDecl
+    | ThisParam
     /**
      * A value this version of the schema does not have.
      */
@@ -47,6 +48,7 @@ extend DeclKind <: Hashable & Equatable<DeclKind> & ToString {
             case 11 => DeclKind.TypeAliasDecl
             case 12 => DeclKind.GenericParamDecl
             case 13 => DeclKind.BuiltInDecl
+            case 14 => DeclKind.ThisParam
             case _ => DeclKind.Unknown(value)
         }
     }
@@ -71,6 +73,7 @@ extend DeclKind <: Hashable & Equatable<DeclKind> & ToString {
                 case DeclKind.TypeAliasDecl => 11
                 case DeclKind.GenericParamDecl => 12
                 case DeclKind.BuiltInDecl => 13
+                case DeclKind.ThisParam => 14
                 case DeclKind.Unknown(v) => v
             }
         }
@@ -104,6 +107,7 @@ extend DeclKind <: Hashable & Equatable<DeclKind> & ToString {
             case DeclKind.TypeAliasDecl => "TypeAliasDecl"
             case DeclKind.GenericParamDecl => "GenericParamDecl"
             case DeclKind.BuiltInDecl => "BuiltInDecl"
+            case DeclKind.ThisParam => "ThisParam"
             case DeclKind.Unknown(v) => "Unknown(${v})"
         }
     }
@@ -253,6 +257,12 @@ public struct FuncParamList {
             fb.vector(1, 4, readUInt32)
         }
     }
+
+    public prop thisParam: UInt32 {
+        get() {
+            fb.scalar(2, 0, readUInt32)
+        }
+    }
 }
 
 public struct FuncBody {
@@ -288,6 +298,12 @@ public struct FuncBody {
     public prop captureKind: UInt8 {
         get() {
             fb.scalar(4, 0, readUInt8)
+        }
+    }
+
+    public prop retTyMode: ?Mode {
+        get() {
+            fb.table(5).map { x => Mode(x) }
         }
     }
 }
@@ -783,6 +799,12 @@ public struct VarInfo {
             ConstValue.read(fb, 4)
         }
     }
+
+    public prop demode: Bool {
+        get() {
+            fb.scalar(6, false, readBool)
+        }
+    }
 }
 
 public struct VarWithPatternInfo {
@@ -1266,6 +1288,12 @@ public struct FuncInfo {
             fb.scalar(6, false, readBool)
         }
     }
+
+    public prop isExclave: Bool {
+        get() {
+            fb.scalar(7, false, readBool)
+        }
+    }
 }
 
 public struct ParamInfo {
@@ -1327,6 +1355,7 @@ public enum BuiltInType {
     | CPointer
     | CString
     | CFunc
+    | Copy
 }
 
 extend BuiltInType <: Hashable & Equatable<BuiltInType> & ToString {
@@ -1337,6 +1366,7 @@ extend BuiltInType <: Hashable & Equatable<BuiltInType> & ToString {
             case 2 => BuiltInType.CPointer
             case 3 => BuiltInType.CString
             case 4 => BuiltInType.CFunc
+            case 5 => BuiltInType.Copy
             case _ => throw broken("BuiltInType has no value ${value}")
         }
     }
@@ -1352,6 +1382,7 @@ extend BuiltInType <: Hashable & Equatable<BuiltInType> & ToString {
                 case BuiltInType.CPointer => 2
                 case BuiltInType.CString => 3
                 case BuiltInType.CFunc => 4
+                case BuiltInType.Copy => 5
             }
         }
     }
@@ -1375,6 +1406,7 @@ extend BuiltInType <: Hashable & Equatable<BuiltInType> & ToString {
             case BuiltInType.CPointer => "CPointer"
             case BuiltInType.CString => "CString"
             case BuiltInType.CFunc => "CFunc"
+            case BuiltInType.Copy => "Copy"
         }
     }
 }
@@ -1385,6 +1417,12 @@ public struct BuiltInInfo {
     public prop builtInType: BuiltInType {
         get() {
             BuiltInType.fromValue(fb.scalar(0, 0, readUInt8))
+        }
+    }
+
+    public prop body: FbVector<UInt32> {
+        get() {
+            fb.vector(1, 4, readUInt32)
         }
     }
 }
@@ -1603,8 +1641,21 @@ public struct Decl {
             fb.vector(18, 4, { b, p => FullId(FbTable.at(b, p)) })
         }
     }
+
+    public prop tyMode: ?Mode {
+        get() {
+            fb.table(19).map { x => Mode(x) }
+        }
+    }
 }
 
+/**
+ * Only annotations a consumer of the .cjo needs are recorded. The ArkTS
+ * annotations RestParam and WriteOnly are deliberately absent: they shape the
+ * wrapper generated inside the declaring package and have no cross-package
+ * reader (a write-only property crosses as Attribute::ARKTS_WRITE_ONLY_PROP).
+ * New kinds are appended so existing serialized indices stay stable.
+ */
 public enum AnnoKind {
     | Deprecated
     | TestRegistration
@@ -1619,6 +1670,9 @@ public enum AnnoKind {
     | Annotation
     | Java
     | ObjC
+    | ArkTS
+    | RawValue
+    | HasThis
 }
 
 extend AnnoKind <: Hashable & Equatable<AnnoKind> & ToString {
@@ -1637,6 +1691,9 @@ extend AnnoKind <: Hashable & Equatable<AnnoKind> & ToString {
             case 10 => AnnoKind.Annotation
             case 11 => AnnoKind.Java
             case 12 => AnnoKind.ObjC
+            case 13 => AnnoKind.ArkTS
+            case 14 => AnnoKind.RawValue
+            case 15 => AnnoKind.HasThis
             case _ => throw broken("AnnoKind has no value ${value}")
         }
     }
@@ -1660,6 +1717,9 @@ extend AnnoKind <: Hashable & Equatable<AnnoKind> & ToString {
                 case AnnoKind.Annotation => 10
                 case AnnoKind.Java => 11
                 case AnnoKind.ObjC => 12
+                case AnnoKind.ArkTS => 13
+                case AnnoKind.RawValue => 14
+                case AnnoKind.HasThis => 15
             }
         }
     }
@@ -1691,6 +1751,9 @@ extend AnnoKind <: Hashable & Equatable<AnnoKind> & ToString {
             case AnnoKind.Annotation => "Annotation"
             case AnnoKind.Java => "Java"
             case AnnoKind.ObjC => "ObjC"
+            case AnnoKind.ArkTS => "ArkTS"
+            case AnnoKind.RawValue => "RawValue"
+            case AnnoKind.HasThis => "HasThis"
         }
     }
 }
@@ -1789,6 +1852,7 @@ public enum ExprKind {
     | IfAvailableExpr
     | PerformExpr
     | ResumeExpr
+    | ExclaveExpr
     /**
      * A value this version of the schema does not have.
      */
@@ -1837,6 +1901,7 @@ extend ExprKind <: Hashable & Equatable<ExprKind> & ToString {
             case 36 => ExprKind.IfAvailableExpr
             case 37 => ExprKind.PerformExpr
             case 38 => ExprKind.ResumeExpr
+            case 39 => ExprKind.ExclaveExpr
             case _ => ExprKind.Unknown(value)
         }
     }
@@ -1886,6 +1951,7 @@ extend ExprKind <: Hashable & Equatable<ExprKind> & ToString {
                 case ExprKind.IfAvailableExpr => 36
                 case ExprKind.PerformExpr => 37
                 case ExprKind.ResumeExpr => 38
+                case ExprKind.ExclaveExpr => 39
                 case ExprKind.Unknown(v) => v
             }
         }
@@ -1944,6 +2010,7 @@ extend ExprKind <: Hashable & Equatable<ExprKind> & ToString {
             case ExprKind.IfAvailableExpr => "IfAvailableExpr"
             case ExprKind.PerformExpr => "PerformExpr"
             case ExprKind.ResumeExpr => "ResumeExpr"
+            case ExprKind.ExclaveExpr => "ExclaveExpr"
             case ExprKind.Unknown(v) => "Unknown(${v})"
         }
     }
@@ -2394,6 +2461,12 @@ public struct ReferenceInfo {
             fb.scalar(3, 0, readUInt32)
         }
     }
+
+    public prop matchedParentTyMode: ?Mode {
+        get() {
+            fb.table(4).map { x => Mode(x) }
+        }
+    }
 }
 
 public struct LambdaInfo {
@@ -2624,6 +2697,12 @@ public struct Expr {
             ExprInfo.read(fb, 7)
         }
     }
+
+    public prop tyMode: ?Mode {
+        get() {
+            fb.table(9).map { x => Mode(x) }
+        }
+    }
 }
 
 public enum PatternKind {
@@ -2757,6 +2836,12 @@ public struct Pattern {
     public prop needRuntimeTypeCheck: Bool {
         get() {
             fb.scalar(9, false, readBool)
+        }
+    }
+
+    public prop tyModes: FbVector<Mode> {
+        get() {
+            fb.vector(10, 4, { b, p => Mode(FbTable.at(b, p)) })
         }
     }
 }
@@ -3056,6 +3141,18 @@ public struct FuncTyInfo {
             fb.scalar(2, false, readBool)
         }
     }
+
+    public prop typeArgsMode: FbVector<Mode> {
+        get() {
+            fb.vector(3, 4, { b, p => Mode(FbTable.at(b, p)) })
+        }
+    }
+
+    public prop retTyMode: ?Mode {
+        get() {
+            fb.table(4).map { x => Mode(x) }
+        }
+    }
 }
 
 public struct CompositeTyInfo {
@@ -3096,6 +3193,66 @@ public struct ArrayTyInfo {
     public prop dimsOrSize: Int64 {
         get() {
             fb.scalar(0, 0, readInt64)
+        }
+    }
+}
+
+public enum LocalMode {
+    | NOT
+    | FULL
+    | HALF
+}
+
+extend LocalMode <: Hashable & Equatable<LocalMode> & ToString {
+    static func fromValue(value: UInt8): LocalMode {
+        match (value) {
+            case 0 => LocalMode.NOT
+            case 1 => LocalMode.FULL
+            case 2 => LocalMode.HALF
+            case _ => throw broken("LocalMode has no value ${value}")
+        }
+    }
+
+    /**
+     * Its value in the file.
+     */
+    public prop value: UInt8 {
+        get() {
+            match (this) {
+                case LocalMode.NOT => 0
+                case LocalMode.FULL => 1
+                case LocalMode.HALF => 2
+            }
+        }
+    }
+
+    public operator func ==(other: LocalMode): Bool {
+        value == other.value
+    }
+
+    public operator func !=(other: LocalMode): Bool {
+        value != other.value
+    }
+
+    public func hashCode(): Int64 {
+        Int64(value)
+    }
+
+    public func toString(): String {
+        match (this) {
+            case LocalMode.NOT => "NOT"
+            case LocalMode.FULL => "FULL"
+            case LocalMode.HALF => "HALF"
+        }
+    }
+}
+
+public struct Mode {
+    Mode(let fb: FbTable) {}
+
+    public prop local: LocalMode {
+        get() {
+            LocalMode.fromValue(fb.scalar(0, 0, readUInt8))
         }
     }
 }
@@ -3233,6 +3390,16 @@ public struct ImportSpec {
     public prop withImplicitExport: Bool {
         get() {
             fb.scalar(8, true, readBool)
+        }
+    }
+
+    /**
+     * Whether this import was added implicitly by the compiler (Attribute::IMPLICIT_ADD),
+     * e.g. the prelude `import std.core.*`. Persisted so the attribute survives CJO round-trips.
+     */
+    public prop isImplicitAdd: Bool {
+        get() {
+            fb.scalar(9, false, readBool)
         }
     }
 }

@@ -38,6 +38,14 @@ func code(text: String): String {
 @Test
 class FormatTest {
     @TestCase
+    func modalSignaturesKeepTheReceiverAndTypeSuffixes(): Unit {
+        check(
+            "class C {func get(this @local?,x:String @~local):String @local! {exclave {x}}}",
+            "class C {\n    func get(this @local?, x: String @~local): String @local! {\n        exclave {\n            x\n        }\n    }\n}\n"
+        )
+    }
+
+    @TestCase
     func shortListsAndExpressionsIgnoreTheAuthorsLineBreaks(): Unit {
         check(
             "func f(a: Int64,\n b: Int64) {\nlet x=g(a, h(b,\nc))\n}\n",

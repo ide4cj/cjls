@@ -2957,7 +2957,7 @@ class Inference {
             let found = ArrayList<Callable>()
             for (target in memberLookup(db, [start], op, from: from, on: head)) {
                 if (let MemberDecl(decl) <- target && decl.item(db).kind == ItemKind.Func) {
-                    found.add(funcCallable(decl, [], head))
+                    found.add(all: functionCallables(decl, [], head))
                 }
             }
             if (!found.isEmpty()) {
@@ -3408,7 +3408,10 @@ class Inference {
      * decide: a nongeneric member must not hide an imported generic function.
      */
     private func functionCallables(id: DefId, explicit: Array<Ty>, recv: ?Ty): Array<Callable> {
-        if (!explicit.isEmpty() && explicit.size != genericsOf(db, id).size) {
+        if (
+            requiresLocalMode(id) ||
+                (!explicit.isEmpty() && explicit.size != genericsOf(db, id).size)
+        ) {
             return []
         }
         [funcCallable(id, explicit, recv)]
@@ -3511,6 +3514,7 @@ class Inference {
             ]
         }
         inits
+            .filter { member => !requiresLocalMode(DefId(db, file, member.id)) }
             .map {
                 member =>
                 let one = DefId(db, file, member.id)
@@ -3545,6 +3549,10 @@ class Inference {
                 case _ => ()
             }
         }
+    }
+
+    private func requiresLocalMode(id: DefId): Bool {
+        itemOf(db, id)?.localApi == Some(RequiresLocalMode) || signatureTypes(db, id).hasLocalAlias
     }
 
     private func localBindings(
@@ -3649,7 +3657,8 @@ class Inference {
                     case None => []
                 }
             case TypeAlias | BuiltIn => typeCallables(typeOfDecl(id, explicit, expected), callArgs)
-            case Var | Prop => valueCallables(valueOf(id))
+            case Var | Prop =>
+                if (requiresLocalMode(id)) { [] } else { valueCallables(valueOf(id)) }
             case _ => []
         }
     }
@@ -3692,6 +3701,7 @@ class Inference {
                             case Some(one) => [one]
                             case None => []
                         }
+                    case Var | Prop where requiresLocalMode(id) => []
                     case _ => valueCallables(memberValueTy(target, recv))
                 }
             case MemberParam(_, _) => valueCallables(memberValueTy(target, recv))
@@ -4376,6 +4386,12 @@ class Inference {
         all.toArray()
     }
 
+    private func receiverApi(one: Callable): LocalApi {
+        // operator () retains its declaration as evidence so navigation still targets the value.
+        let id = one.evidenceDecl ?? one.decl ?? return OrdinaryApi
+        itemOf(db, id)?.localApi ?? OrdinaryApi
+    }
+
     private func mostSpecificFitting(
         callee: ExprId,
         candidates: Array<(Callable, ArgMatch)>,
@@ -4389,9 +4405,19 @@ class Inference {
             last = level
             let fit = ArrayList<(Callable, ArgMatch)>()
             var isUnknownArg = false
+            var hasExactReceiver = false
             for (one in candidates where one[0].level == level) {
                 let (fits, unknownArg) = tryCall(callee, one[0], one[1], args, expected)
                 if (fits) {
+                    let exact = receiverApi(one[0]) == OrdinaryApi
+                    if (hasExactReceiver && !exact) {
+                        continue
+                    }
+                    if (exact && !hasExactReceiver) {
+                        fit.clear()
+                        isUnknownArg = false
+                        hasExactReceiver = true
+                    }
                     fit.add(one)
                     isUnknownArg = isUnknownArg || unknownArg
                 }
@@ -5078,7 +5104,9 @@ class Inference {
                     .iterator()
                     .all {
                         other =>
-                        other.erasedParams(db) != one.erasedParams(db) || other.names != one.names
+                        other.erasedParams(db) != one.erasedParams(db) ||
+                            other.names != one.names ||
+                            receiverApi(other) != receiverApi(one)
                     }
         ) {
             kept.add(one)

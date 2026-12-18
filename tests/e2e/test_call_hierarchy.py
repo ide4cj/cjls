@@ -8,10 +8,9 @@ from lsprotocol import types
 from pygls.uris import to_fs_path
 from pytest_lsp import LanguageClient
 
-from conftest import CLIENTS, REPO, capabilities, loaded
+from conftest import CLIENTS, STD_SOURCES, capabilities, loaded
 
 SDK = os.environ.get("CJLS_E2E_SDK") or os.environ.get("CANGJIE_HOME")
-CANGJIE_SRC = REPO / ".corpora" / "cangjie_runtime" / "stdlib" / "libs"
 
 
 @pytest.mark.parametrize("editor", CLIENTS)
@@ -75,7 +74,7 @@ async def test_binary_call_hierarchy_round_trip(server: LanguageClient, tmp_path
     def register(params: types.RegistrationParams):
         pass
 
-    sources = CANGJIE_SRC if attach_sources else tmp_path / "no-sources"
+    sources = STD_SOURCES.parent if attach_sources else tmp_path / "no-sources"
     if not attach_sources:
         # A valid empty source root prevents fallback to sources bundled with the SDK.
         (sources / "std").mkdir(parents=True)
@@ -119,7 +118,7 @@ async def test_binary_call_hierarchy_round_trip(server: LanguageClient, tmp_path
     assert [call.from_ranges for call in repeated if Path(to_fs_path(call.from_.uri)) == caller] == [
         main_calls[0].from_ranges]
     if attach_sources:
-        assert Path(to_fs_path(roots[0].uri)) == CANGJIE_SRC.resolve() / "std/core/print.cj"
+        assert Path(to_fs_path(roots[0].uri)) == STD_SOURCES / "core/print.cj"
         source = Path(to_fs_path(roots[0].uri)).read_text(encoding="utf-8")
         assert "println" in source.splitlines()[roots[0].selection_range.start.line]
     else:
