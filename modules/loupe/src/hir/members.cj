@@ -401,7 +401,10 @@ func paramOn(db: AnalysisDatabase, ty: Ty, member: DefId, recv: Ty, from: ?Sourc
     }
 }
 
-func hasPropMode(db: AnalysisDatabase, target: MemberTarget, mode: LocalApi): Bool {
+/**
+ * Receiver preference applies to properties, leaving other member kinds untouched.
+ */
+private func hasPropMode(db: AnalysisDatabase, target: MemberTarget, mode: LocalApi): Bool {
     if (let MemberDecl(id) <- target && id.item(db).kind == ItemKind.Prop) {
         return itemOf(db, id)?.localApi == Some(mode)
     }

@@ -135,12 +135,32 @@ public struct ImportItem {
     ) {}
 }
 
-/** Whether a declaration may be selected on an ordinary receiver with local mode disabled. */
-@Derive[Equatable]
-public enum LocalApi {
+/**
+ * Availability and ranking on an ordinary receiver. Member lookup and overload
+ * selection compare these for every candidate (C12).
+ */
+enum LocalApi <: Equatable<LocalApi> {
     | OrdinaryApi
     | MaybeLocalReceiver
     | RequiresLocalMode
+
+    private prop ordinal: Int64 {
+        get() {
+            match (this) {
+                case OrdinaryApi => 0
+                case MaybeLocalReceiver => 1
+                case RequiresLocalMode => 2
+            }
+        }
+    }
+
+    public operator func ==(other: LocalApi): Bool {
+        ordinal == other.ordinal
+    }
+
+    public operator func !=(other: LocalApi): Bool {
+        ordinal != other.ordinal
+    }
 }
 
 /**
@@ -149,7 +169,7 @@ public enum LocalApi {
  */
 @Derive[Equatable]
 public struct Item {
-    public Item(
+    Item(
         public let id: ItemId,
         /**
          * What it declares by name: one for most, none for an `extend` or a macro call, each
@@ -187,8 +207,10 @@ public struct Item {
         let localParamConditions!: Array<CfgExpr> = []
     ) {}
 
-    /** In the unfiltered tree every written parameter contributes to the signature. */
-    public prop localApi: LocalApi {
+    /**
+     * In the unfiltered tree every written parameter contributes to the signature.
+     */
+    prop localApi: LocalApi {
         get() {
             if (localParamConditions.isEmpty()) { baseLocalApi } else { RequiresLocalMode }
         }
@@ -327,12 +349,16 @@ private func sourceLocalApi(decl: Decl, conditions: ArrayList<CfgExpr>): LocalAp
             functionLocalApi(init_.paramLists(), init_.retType(), conditions)
         case Decl.AsPrimaryInitDecl(init_) =>
             functionLocalApi(init_.paramLists(), init_.retType(), conditions)
+        case Decl.AsTypeAliasDecl(alias) => valueLocalApi(alias.ty())
         case Decl.AsPropDecl(prop_) => valueLocalApi(prop_.ty())
         case Decl.AsVarDecl(var_) => valueLocalApi(var_.ty())
         case _ => OrdinaryApi
     }
 }
 
+/**
+ * Keep conditional parameters separate until the build configuration is known.
+ */
 private func functionLocalApi(
     lists: Iterator<ParamList>,
     result: ?RetType,
@@ -357,6 +383,9 @@ private func functionLocalApi(
     receiver
 }
 
+/**
+ * Only a definitely local receiver rules out an ordinary call.
+ */
 private func receiverLocalApi(mode: TypeMode): LocalApi {
     if (mode.bangToken().isSome()) {
         return RequiresLocalMode
@@ -367,6 +396,9 @@ private func receiverLocalApi(mode: TypeMode): LocalApi {
     OrdinaryApi
 }
 
+/**
+ * Checks written modes, including those nested inside a callback.
+ */
 private func hasLocalMode(ty: CjSyntaxNode): Bool {
     ty
         .descendants()
@@ -376,6 +408,9 @@ private func hasLocalMode(ty: CjSyntaxNode): Bool {
         }
 }
 
+/**
+ * A readable value can still have a function type restricted to local mode.
+ */
 private func valueLocalApi(ty: ?Type): LocalApi {
     let value = ty ?? return OrdinaryApi
     // A maybe-local property may be read. Invoking a function value whose signature requires

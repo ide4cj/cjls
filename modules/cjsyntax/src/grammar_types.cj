@@ -21,7 +21,9 @@ func typ(p: P): SyntaxKind {
     base.kind
 }
 
-// A mode on `?T @local!` qualifies the whole option.
+/**
+ * A mode on `?T @local!` qualifies the whole option.
+ */
 func prefixType(p: P): ?CompletedMarker<SyntaxKind> {
     match (p.current()) {
         case Question =>
@@ -40,7 +42,9 @@ func prefixType(p: P): ?CompletedMarker<SyntaxKind> {
     }
 }
 
-/** Only an adjacent mode specifier distinguishes a suffix from the next declaration's macro. */
+/**
+ * Only an adjacent mode specifier distinguishes a suffix from the next declaration's macro.
+ */
 func atTypeMode(p: P): Bool {
     p.at(At) && p.isJoint(1) &&
         (
@@ -49,6 +53,9 @@ func atTypeMode(p: P): Bool {
         )
 }
 
+/**
+ * Consumes the suffix recognized by `atTypeMode`.
+ */
 func typeMode(p: P): Unit {
     let m = p.start()
     p.bump(At)

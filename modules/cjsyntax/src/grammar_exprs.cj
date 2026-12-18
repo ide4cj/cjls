@@ -319,6 +319,15 @@ func argList(
     m.complete(p, kind)
 }
 
+/**
+ * An explicit lambda parameter list distinguishes a trailing lambda on an identifier
+ * such as `exclave` from the statements of an exclave block.
+ */
+func atLambdaParams(p: P, offset: Int64): Bool {
+    (atName(p, offset) || p.nthAt(offset, Underscore)) &&
+        p.nthAtAny(offset + 1, [Comma, Colon, FatArrow])
+}
+
 func atom(p: P, r: Restrictions): ?CompletedMarker<SyntaxKind> {
     match (p.current()) {
         case LParen => parenExpr(p, r)
@@ -343,7 +352,9 @@ func atom(p: P, r: Restrictions): ?CompletedMarker<SyntaxKind> {
             p.bump(UnsafeKw)
             block(p)
             m.complete(p, UnsafeExpr)
-        case ExclaveKw where p.nthAt(1, LBrace) =>
+        case ExclaveKw where p.nthAt(1, LBrace) && !p.nthNewlineBefore(1) &&
+                !p.nthAt(2, FatArrow) &&
+                !atLambdaParams(p, 2) =>
             let m = p.start()
             p.bump(ExclaveKw)
             block(p)
@@ -444,7 +455,7 @@ func lambdaExpr(p: P, trailing: Bool): CompletedMarker<SyntaxKind> {
     p.bump(LBrace)
     if (p.at(FatArrow)) {
         p.bump(FatArrow)
-    } else if ((atName(p, 0) || p.at(Underscore)) && p.nthAtAny(1, [Comma, Colon, FatArrow])) {
+    } else if (atLambdaParams(p, 0)) {
         let list = p.start()
         while (atName(p, 0) || p.at(Underscore)) {
             let param = p.start()

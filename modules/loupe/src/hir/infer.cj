@@ -2957,7 +2957,7 @@ class Inference {
             let found = ArrayList<Callable>()
             for (target in memberLookup(db, [start], op, from: from, on: head)) {
                 if (let MemberDecl(decl) <- target && decl.item(db).kind == ItemKind.Func) {
-                    found.add(funcCallable(decl, [], head))
+                    found.add(all: functionCallables(decl, [], head))
                 }
             }
             if (!found.isEmpty()) {
@@ -3409,7 +3409,7 @@ class Inference {
      */
     private func functionCallables(id: DefId, explicit: Array<Ty>, recv: ?Ty): Array<Callable> {
         if (
-            itemOf(db, id)?.localApi == Some(RequiresLocalMode) ||
+            requiresLocalMode(id) ||
                 (!explicit.isEmpty() && explicit.size != genericsOf(db, id).size)
         ) {
             return []
@@ -3514,7 +3514,7 @@ class Inference {
             ]
         }
         inits
-            .filter { member => member.localApi != RequiresLocalMode }
+            .filter { member => !requiresLocalMode(DefId(db, file, member.id)) }
             .map {
                 member =>
                 let one = DefId(db, file, member.id)
@@ -3549,6 +3549,10 @@ class Inference {
                 case _ => ()
             }
         }
+    }
+
+    private func requiresLocalMode(id: DefId): Bool {
+        itemOf(db, id)?.localApi == Some(RequiresLocalMode) || signatureTypes(db, id).hasLocalAlias
     }
 
     private func localBindings(
@@ -3653,7 +3657,8 @@ class Inference {
                     case None => []
                 }
             case TypeAlias | BuiltIn => typeCallables(typeOfDecl(id, explicit, expected), callArgs)
-            case Var | Prop => valueCallables(valueOf(id))
+            case Var | Prop =>
+                if (requiresLocalMode(id)) { [] } else { valueCallables(valueOf(id)) }
             case _ => []
         }
     }
@@ -3696,6 +3701,7 @@ class Inference {
                             case Some(one) => [one]
                             case None => []
                         }
+                    case Var | Prop where requiresLocalMode(id) => []
                     case _ => valueCallables(memberValueTy(target, recv))
                 }
             case MemberParam(_, _) => valueCallables(memberValueTy(target, recv))
@@ -4381,7 +4387,9 @@ class Inference {
     }
 
     private func receiverApi(one: Callable): LocalApi {
-        one.decl.flatMap { id => itemOf(db, id) }.map { item => item.localApi } ?? OrdinaryApi
+        // operator () retains its declaration as evidence so navigation still targets the value.
+        let id = one.evidenceDecl ?? one.decl ?? return OrdinaryApi
+        itemOf(db, id)?.localApi ?? OrdinaryApi
     }
 
     private func mostSpecificFitting(

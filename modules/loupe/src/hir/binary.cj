@@ -506,8 +506,10 @@ class BinaryLowerer {
         )
     }
 
-    // cjc permits a maybe-local receiver in ordinary code when no exact receiver overload fits.
-    // Local parameters and results (also inside a callback) require local mode even on an ordinary receiver.
+    /**
+     * A maybe-local receiver is a fallback. Local callback parameters or results
+     * require local mode even on an ordinary receiver.
+     */
     private func localApi(decl: CjoDecl, info: ?DeclInfo): LocalApi {
         let mode: ?Mode =
             match (info) {
@@ -518,6 +520,12 @@ class BinaryLowerer {
                         decls[Int64(index) - 1].tyMode
                     } else {
                         None
+                    }
+                case Some(DeclInfo.AsAliasInfo(alias)) =>
+                    return if (hasLocalFunctionType(alias.aliasedTy)) {
+                        RequiresLocalMode
+                    } else {
+                        OrdinaryApi
                     }
                 case Some(DeclInfo.AsPropInfo(_)) | Some(DeclInfo.AsVarInfo(_)) => decl.tyMode
                 case _ => return OrdinaryApi

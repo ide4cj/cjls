@@ -7,10 +7,39 @@ import ginkgo.{SyntaxElement, SyntaxNode, TextRange}
 
 @Test
 class ModalSyntaxTest {
+    @TestCase[body in ["x => x", "=> 1", "x: Int64, y: Int64 => x + y"]]
+    func anExplicitLambdaAfterExclaveCallsAFunction(body: String): Unit {
+        // arrange
+        let text = "main() { exclave { ${body} } }"
+
+        // act
+        let parsed = parse(text)
+        let tree = sexp(text)
+
+        // assert
+        @Expect(parsed.errors.isEmpty())
+        @Expect(tree.contains("(TrailingLambdaExpr (RefExpr (NameRef exclave))"))
+    }
+
+    @TestCase
+    func aLambdaOnTheNextLineLeavesExclaveAsAName(): Unit {
+        // arrange
+        const TEXT = "func f(exclave: Int64) {\n let v = exclave\n { => v }\n}"
+
+        // act
+        let parsed = parse(TEXT)
+        let tree = sexp(TEXT)
+
+        // assert
+        @Expect(parsed.errors.isEmpty())
+        @Expect(tree.contains("(RefExpr (NameRef exclave))"))
+        @Expect(!tree.contains("(ExclaveExpr"))
+    }
+
     @TestCase
     func modesKeepReceiversTypesAndConstructorCallsDistinct(): Unit {
         // arrange
-        let text =
+        const TEXT =
             """
             class Box {
                 demode var value: String
@@ -22,35 +51,35 @@ class ModalSyntaxTest {
             """
 
         // act
-        let parsed = parse(text)
+        let parsed = parse(TEXT)
         let nodes = collectArray(parsed.syntaxNode().descendants().map { n => n.kind })
 
         // assert
         @Expect(parsed.errors.isEmpty())
-        @Expect(parsed.syntaxNode().text(), text)
+        @Expect(parsed.syntaxNode().text(), TEXT)
         @Expect(nodes.filter { kind => kind == ThisParam }.size, 2)
         @Expect(nodes.filter { kind => kind == ModalType }.size, 5)
         @Expect(nodes.filter { kind => kind == TypeMode }.size, 8)
         @Expect(nodes.filter { kind => kind == ExclaveExpr }.size, 1)
-        @Expect(sexp(text).contains("(ModalType (OptionType ? (PathType"))
+        @Expect(sexp(TEXT).contains("(ModalType (OptionType ? (PathType"))
     }
 
     @TestCase
     func aCompactModalAssignmentKeepsTheInitializerAndReparses(): Unit {
         // arrange
-        let text = "main() { let x: Int64 @ local!=1 }"
+        const TEXT = "main() { let x: Int64 @ local!=1 }"
         let at =
-            text.indexOf("!").getOrThrow { IllegalStateException("fixture needs a mode suffix") }
+            TEXT.indexOf("!").getOrThrow { IllegalStateException("fixture needs a mode suffix") }
 
         // act
-        let initial = parse(text)
+        let initial = parse(TEXT)
         let edited = reparse(initial, TextRange(at, at + 1), "?")
-        let tokens = tokenize(text)
+        let tokens = tokenize(TEXT)
 
         // assert
         @Expect(initial.errors.isEmpty())
-        @Expect(sexp(text).contains("(TypeMode @ local !)) = (Literal 1)"))
-        @Expect(edited, parse(text.replace("!", "?")))
+        @Expect(sexp(TEXT).contains("(TypeMode @ local !)) = (Literal 1)"))
+        @Expect(edited, parse(TEXT.replace("!", "?")))
         @Expect(edited.errors.isEmpty())
         @Expect(tokens.kind(tokens.size - 4), BangEq)
     }
@@ -58,14 +87,14 @@ class ModalSyntaxTest {
     @TestCase
     func modeWordsRemainNamesOutsideTheirSyntacticPositions(): Unit {
         // arrange
-        let text = "func exclave(demode: Int64) {\n demode\n exclave(demode)\n}"
+        const TEXT = "func exclave(demode: Int64) {\n demode\n exclave(demode)\n}"
 
         // act
-        let parsed = parse(text)
+        let parsed = parse(TEXT)
 
         // assert
         @Expect(parsed.errors.isEmpty())
-        @Expect(sexp(text).contains("(CallExpr (RefExpr (NameRef exclave))"))
+        @Expect(sexp(TEXT).contains("(CallExpr (RefExpr (NameRef exclave))"))
     }
 
     @TestCase[text in ["func f(this @local?) {}", "main(this) {}", "class C { C(this) {} }",
@@ -77,7 +106,6 @@ class ModalSyntaxTest {
         let parsed = parse(text)
 
         // assert
-
         @Expect(parsed.syntaxNode().text(), text)
         @Assert(parsed.errors.size, 1)
         @Expect(message(parsed.errors[0].error), "unexpected this param on non member function or static function")
@@ -86,15 +114,15 @@ class ModalSyntaxTest {
     @TestCase
     func anIncompleteModeKeepsTheFollowingMethod(): Unit {
         // arrange
-        let text = "class C { func f(this @local, x: Int64) {}\n func after() {} }"
+        const TEXT = "class C { func f(this @local, x: Int64) {}\n func after() {} }"
 
         // act
-        let parsed = parse(text)
+        let parsed = parse(TEXT)
 
         // assert
         @Expect(!parsed.errors.isEmpty())
-        @Expect(parsed.syntaxNode().text(), text)
-        @Expect(sexp(text).contains("(FuncDecl func (Name after)"))
+        @Expect(parsed.syntaxNode().text(), TEXT)
+        @Expect(sexp(TEXT).contains("(FuncDecl func (Name after)"))
     }
 }
 

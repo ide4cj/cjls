@@ -146,7 +146,12 @@ public struct SignatureTypes {
         /**
          * What each segment of each path of its types names, by the type; none of a `.cjo`.
          */
-        public let typePaths!: Array<TypePathTarget> = []
+        public let typePaths!: Array<TypePathTarget> = [],
+        /**
+         * A callback mode hidden by an alias disappears from the expanded Ty.
+         * Preserve it alongside the signature for ordinary call selection.
+         */
+        let hasLocalAlias!: Bool = false
     ) {}
 
     /**
@@ -380,6 +385,7 @@ class SourceTyLowering {
      * expanded in it.
      */
     private let cycle: ?Array<DefId>
+    private var hasLocalAlias = false
     private let errors = ArrayList<TyError>()
     // by type: what each segment of a path names, as lowering resolved it
     private let paths = HashMap<Int64, Array<PathResolution>>()
@@ -427,6 +433,7 @@ class SourceTyLowering {
                     }
                 case _ => sig.ty.map { id => lowerAt(id) }
             }
+        let localInSignature = hasLocalAlias
         let written = sig.supers.map { id => lowerAt(id) }
         let supers = if (kind == ItemKind.Class) { withSuperclass(written) } else { written }
         let bounds =
@@ -445,6 +452,7 @@ class SourceTyLowering {
         SignatureTypes(
             generics: sig.generics,
             params: params,
+            hasLocalAlias: localInSignature,
             paramNames: sig.paramNames,
             paramDefaults: sig.paramDefaults,
             isCVariadic: sig.isCVariadic,
@@ -673,7 +681,13 @@ class SourceTyLowering {
             case TypeAlias where cycle.isSome() &&
                     aliasPath(db, target, def, HashSet<DefId>([target])).isSome() => Ty(db, ErrorTy)
             case TypeAlias =>
-                let aliased = signatureTypes(db, target).ty ?? Ty(db, ErrorTy)
+                let expanded = signatureTypes(db, target)
+                if (!inBody && !hasLocalAlias) {
+                    hasLocalAlias =
+                        expanded.hasLocalAlias ||
+                            itemOf(db, target)?.localApi == Some(RequiresLocalMode)
+                }
+                let aliased = expanded.ty ?? Ty(db, ErrorTy)
                 substitute(db, aliased, target, fitted)
             case BuiltIn =>
                 compilerTy(db, compilerTypeOf(db, target) ?? return Ty(db, ErrorTy), fitted)
@@ -739,6 +753,7 @@ class BinaryTyLowering {
      * The types being lowered, each inside the one before.
      */
     private let lowering = HashSet<UInt32>()
+    private var hasLocalAlias = false
 
     BinaryTyLowering(
         index: Int64,
@@ -784,6 +799,8 @@ class BinaryTyLowering {
                 case _ => Array<UInt32>()
             }
                 .map { ty => lowerAt(ty) }
+        // Bounds and supertypes do not participate in call availability.
+        hasLocalAlias = false
         let declared =
             match (decl.info) {
                 case Some(DeclInfo.AsAliasInfo(it)) => it.aliasedTy
@@ -805,6 +822,7 @@ class BinaryTyLowering {
         SignatureTypes(
             generics: generics,
             params: params,
+            hasLocalAlias: hasLocalAlias,
             paramNames: paramNames(),
             paramDefaults: paramDefaults(),
             ty: ty,
@@ -936,12 +954,11 @@ class BinaryTyLowering {
     private func aliasOf(ref: ?BinaryTypeRef, args: Array<Ty>): Ty {
         match (ref.flatMap { one => resolveBinaryType(db, pkg, one) }) {
             case Some(DeclType(id)) where id.item(db).kind == ItemKind.TypeAlias =>
-                substitute(
-                    db,
-                    signatureTypes(db, id).ty ?? Ty(db, UnknownTy(UnknownReason.BinaryType)),
-                    id,
-                    args
-                )
+                let expanded = signatureTypes(db, id)
+                hasLocalAlias =
+                    hasLocalAlias || expanded.hasLocalAlias ||
+                        itemOf(db, id)?.localApi == Some(RequiresLocalMode)
+                substitute(db, expanded.ty ?? Ty(db, UnknownTy(UnknownReason.BinaryType)), id, args)
             case _ => Ty(db, UnknownTy(UnknownReason.BinaryType))
         }
     }

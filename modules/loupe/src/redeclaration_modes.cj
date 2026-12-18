@@ -1,13 +1,24 @@
 package loupe
 
-import std.collection.*
-import std.deriving.*
-import calca.*
-import calca.macros.*
+import std.collection.{ArrayList, HashSet}
+import std.deriving.Derive
+import calca.{TrackedBody, TrackedFunction}
+import calca.macros.CalcaTracked
 import cjsyntax.{CjSyntaxNode, SyntaxKind}
 import cjsyntax.ast.{Name, NamedType, ParamList, PathType, Type, TypeAliasDecl, TypeMode}
 import loupe.db.AnalysisDatabase
-import loupe.hir.*
+import loupe.hir.{
+    ALL_ACTIVE,
+    ActiveFilter,
+    DefId,
+    ItemFile,
+    ItemKind,
+    PathResolution,
+    TypeTarget,
+    resolveTypePath,
+    signatureTypes,
+    typeScopeOf
+}
 
 /**
  * Positions in a parameter type carry their modes independently. A parameter that is itself
@@ -29,7 +40,10 @@ struct OverloadTypeMode {
     let children: Array<OverloadTypeMode>
 }
 
-func modeMarker(mode: ?TypeMode): ?SyntaxKind {
+/**
+ * Explicit nonlocal and omitted modes identify the same overload.
+ */
+private func modeMarker(mode: ?TypeMode): ?SyntaxKind {
     if (mode.flatMap { it => it.bangToken() }.isSome()) {
         return SyntaxKind.Bang
     }
@@ -39,12 +53,18 @@ func modeMarker(mode: ?TypeMode): ?SyntaxKind {
     None
 }
 
+/**
+ * The receiver and active parameter modes that distinguish overloads of a declaration.
+ */
 @CalcaTracked
 func overloadModes(db: AnalysisDatabase, def: DefId): Array<OverloadTypeMode> {
     let node = itemNodeOf(db, def) ?? return []
     overloadModesOf(db, def, node)
 }
 
+/**
+ * Local functions share the enclosing declaration's scope but have their own parameters.
+ */
 func overloadModesOf(
     db: AnalysisDatabase,
     def: DefId,
@@ -52,7 +72,7 @@ func overloadModesOf(
 ): Array<OverloadTypeMode> {
     let active =
         match (def.file(db)) {
-            case Source(file) => ActiveFilter.of(db, file)
+            case ItemFile.Source(file) => ActiveFilter.of(db, file)
             case _ => ALL_ACTIVE
         }
     let modes = ArrayList<OverloadTypeMode>()
@@ -73,7 +93,10 @@ func overloadModesOf(
     modes.toArray()
 }
 
-func typeModes(
+/**
+ * Preserve nested callback positions while ignoring parentheses.
+ */
+private func typeModes(
     db: AnalysisDatabase,
     owner: DefId,
     ty: Type,
@@ -99,7 +122,10 @@ func typeModes(
     }
 }
 
-func pathModes(
+/**
+ * Substitute argument modes through source aliases, stopping at an alias cycle.
+ */
+private func pathModes(
     db: AnalysisDatabase,
     owner: DefId,
     path: PathType,
@@ -120,8 +146,10 @@ func pathModes(
     let scope = typeScopeOf(db, owner) ?? return plain
     let resolved = resolveTypePath(db, scope, names.toArray())
     match (resolved.get(resolved.size - 1)) {
-        case Some(Resolved(GenericOf(def, i))) where def == owner => args.get(i) ?? plain
-        case Some(Resolved(TypeOf(id))) where id.item(db).kind == ItemKind.TypeAlias =>
+        case Some(PathResolution.Resolved(TypeTarget.GenericOf(def, i))) where def == owner =>
+            args.get(i) ?? plain
+        case Some(PathResolution.Resolved(TypeTarget.TypeOf(id))) where id.item(db).kind ==
+                ItemKind.TypeAlias =>
             let alias =
                 itemNodeOf(db, id)
                     .flatMap { node => TypeAliasDecl.cast(node) }
@@ -141,7 +169,9 @@ struct PropertyOverload {
     PropertyOverload(let id: DefId, let name: Name, let ty: Type, let isStatic!: Bool) {}
 }
 
-/** cjc's CheckPropRedefinition shares one data type across the group and keeps the first property of each mode. */
+/**
+ * A property group shares one data type and keeps the first property of each mode.
+ */
 func checkPropertyOverloads(
     db: AnalysisDatabase,
     group: Array<PropertyOverload>,

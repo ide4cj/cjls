@@ -322,10 +322,13 @@ Nothing a candidate wrote is ever in an `InferenceResult` (D63).
 
 For an ordinary call, local-only SDK overloads are ineligible. A definitely-local
 receiver or a local parameter or result of a function type (including a nested
-callback) requires local mode. A parameter under `@When` contributes this
+callback) requires local mode. This also applies to function values. Alias
+expansion preserves this restriction in source and binary signatures even
+when their expanded data types are identical. A parameter under `@When` contributes this
 restriction only in builds that include it (A33). A maybe-local receiver remains eligible when no
 exact receiver fits. After checking arguments, prefer the ordinary receiver at
-the same scope level. Apply the same receiver preference to readable properties.
+the same scope level. Apply the same receiver preference to readable properties
+and to `operator ()` even when navigation points to the value being called.
 The binary item tree retains the declarations and their identities for navigation.
 See [cjc's availability check](https://github.com/cangjielanguage/cangjie_compiler/blob/2f873e3cd51a/src/Sema/TypeCheckUtil.cpp#L772)
 and [receiver ranking](https://github.com/cangjielanguage/cangjie_compiler/blob/2f873e3cd51a/src/Sema/TypeCheckCall.cpp#L1067).

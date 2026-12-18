@@ -120,7 +120,9 @@ class BinaryItemTreeTest {
         // arrange
         let db = AnalysisDatabase()
         let pkg = binaryPackage(db, "std.core", stdCjo("std.core"))
-        let array = langItem(db, PackageRef.Binary(pkg), LangItem.ArrayStruct).getOrThrow()
+        let array =
+            langItem(db, PackageRef.Binary(pkg), LangItem.ArrayStruct)
+                .getOrThrow { IllegalStateException("std.core must declare Array") }
         let head = [ExtendedType.DeclType(array)]
 
         // act: local variants of first and get are exported alongside the ordinary members in the December SDK.
